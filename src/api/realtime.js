@@ -45,8 +45,12 @@ const logger = createLogger({ name: 'realtime' });
 const DEPARTED_GRACE_SECONDS = 30;
 
 // A feed whose header is older than this is not real-time any more: the
-// operator's side has stalled. It is still served (it is the best information
-// there is), but the logs say so once.
+// operator's side has stalled (a GTFS-Realtime generator that hangs keeps
+// serving its last file). Its predictions are not published: the read fails
+// (`FrozenFeedError`), and after 3 reads or 5 minutes the devices show the
+// outage (src/devices/outage.js), never a "5 min" from hours ago. A
+// TripUpdates feed without a header timestamp cannot be dated: the same
+// (review r1, I3). The alerts follow the same limit (src/api/lines.js).
 export const STALE_FEED_SECONDS = 10 * 60;
 
 // How often the operator rebuilds its TripUpdates feed (HSR: Last-Modified
@@ -72,6 +76,40 @@ export class RealtimeApiError extends Error {
     this.userMessage = userMessage;
   }
 }
+
+/** The TripUpdates feed is frozen, or cannot be dated. */
+export class FrozenFeedError extends RealtimeApiError {
+  /** @param {number | null} minutes its age, null without a timestamp */
+  constructor(minutes) {
+    super(
+      minutes === null
+        ? `${NETWORK.operator} TripUpdates feed without a header timestamp`
+        : `${NETWORK.operator} TripUpdates feed ${minutes} minutes old`,
+      {
+        userMessage:
+          minutes === null
+            ? {
+                en: `The ${NETWORK.operator} real-time feed is not dated: departures unknown until it is.`,
+                fr: `Le flux temps réel ${NETWORK.operator} n’est pas daté : passages inconnus d’ici là.`,
+              }
+            : {
+                en: `The ${NETWORK.operator} real-time feed has been frozen for ${minutes} min: departures unknown until it moves again.`,
+                fr: `Le flux temps réel ${NETWORK.operator} est figé depuis ${minutes} min : passages inconnus jusqu’à sa reprise.`,
+              },
+      },
+    );
+    this.name = 'FrozenFeedError';
+  }
+}
+
+/**
+ * A stop with a route filter whose departures name routes the route table
+ * does not know yet (a service change): "no departure" would be a guess.
+ */
+export const UNKNOWN_ROUTES_MESSAGE = {
+  en: `${NETWORK.operator} route numbers not known yet (new service): departures of the filtered stops unknown until the timetable is read again.`,
+  fr: `Numéros de ligne ${NETWORK.operator} pas encore connus (nouveau service) : passages des arrêts filtrés inconnus jusqu’à la relecture des horaires.`,
+};
 
 export const MISSING_KEY_MESSAGE = {
   en: `No ${KEY.en}: create one on the ${NETWORK.operator} developer portal and paste it in the configuration.`,
@@ -236,7 +274,6 @@ export function redact(text, key) {
 let feedCache = null;
 /** @type {{ key: string, promise: Promise<object> } | null} */
 let feedInFlight = null;
-let staleFeedReported = false;
 let missingRouteReported = false;
 
 /**
@@ -258,7 +295,6 @@ export function clearRealtimeCache() {
   stopFeeds.clear();
   feedCache = null;
   feedInFlight = null;
-  staleFeedReported = false;
   missingRouteReported = false;
   polledStops = [];
 }
@@ -378,6 +414,18 @@ export async function getTripUpdates(
  *   delaySeconds: number | undefined, realtime: boolean }[]}
  */
 export function departuresFromFeed(feed, stop, nowSeconds) {
+  return boardFromFeed(feed, stop, nowSeconds).departures;
+}
+
+/**
+ * `departuresFromFeed`, and how many departures of the stop the route filter
+ * could not judge, their route being unknown (`unknownRoutes`).
+ * @param {{ stopTimes: object[] }} feed
+ * @param {{ id: string, routes: string[] }} stop
+ * @param {number} nowSeconds POSIX time
+ */
+export function boardFromFeed(feed, stop, nowSeconds) {
+  let unknownRoutes = 0;
   const ids = new Set(stopByCode(stop.id)?.ids ?? []);
   const known = knownStop(stop.id);
   const trips = known?.trips;
@@ -405,6 +453,10 @@ export function departuresFromFeed(feed, stop, nowSeconds) {
       missingRouteReported = true;
       logger.warn('The real-time feed names no route for some trips: they show without a route.');
     }
+    if (stop.routes.length > 0 && !route) {
+      unknownRoutes += 1;
+      continue;
+    }
     if (stop.routes.length > 0 && !stop.routes.includes(normalizeRoute(route))) continue;
     // A trip on a detour may come twice (ETS): as itself, and as the trip
     // modified, without a route. One departure, the one naming its route.
@@ -429,7 +481,7 @@ export function departuresFromFeed(feed, stop, nowSeconds) {
       realtime: true,
     });
   }
-  return departures.sort((a, b) => a.time - b.time);
+  return { departures: departures.sort((a, b) => a.time - b.time), unknownRoutes };
 }
 
 /**
@@ -487,14 +539,23 @@ export async function fetchDepartures(
         stops: stops ?? [...config.watched.stops, ...polledStops, stop],
       });
   const nowSeconds = Math.floor(now / 1000);
-  if (feed.timestamp && nowSeconds - feed.timestamp > STALE_FEED_SECONDS && !staleFeedReported) {
-    staleFeedReported = true;
-    logger.warn(
-      `The ${NETWORK.operator} feed is ${Math.round((nowSeconds - feed.timestamp) / 60)} minutes ` +
-        'old: the predictions may be out of date.',
+  if (!NETWORK.realtime.stopFeed) {
+    // A frozen or undated TripUpdates feed is not published (I3).
+    if (!Number.isInteger(feed.timestamp) || feed.timestamp <= 0) throw new FrozenFeedError(null);
+    const age = nowSeconds - feed.timestamp;
+    if (age > STALE_FEED_SECONDS) throw new FrozenFeedError(Math.round(age / 60));
+  }
+  const { departures, unknownRoutes } = boardFromFeed(feed, stop, nowSeconds);
+  // A filtered stop left empty by departures whose route is unknown (the
+  // feed switched to the ids of a new service before its archive was read):
+  // not "no departure", unknown (review r1, I4). Departures of a known route
+  // are published as they are, even when a few others are unknown.
+  if (stop.routes.length > 0 && departures.length === 0 && unknownRoutes > 0) {
+    throw new RealtimeApiError(
+      `Stop ${stopPlatformId(stop)}: ${unknownRoutes} departure(s) of unknown route`,
+      { userMessage: UNKNOWN_ROUTES_MESSAGE },
     );
   }
-  const departures = departuresFromFeed(feed, stop, nowSeconds);
   logger.debug(`Stop ${stopPlatformId(stop)}: ${departures.length} departure(s)`);
   return departures;
 }

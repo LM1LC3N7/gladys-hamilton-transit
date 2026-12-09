@@ -100,6 +100,7 @@ test('the departure trigger carries the stop device and the threshold as a strin
   const now = Math.floor(Date.now() / 1000);
   const feedAt = (seconds) =>
     encodeFeed({
+      timestamp: now,
       entities: [
         {
           tripUpdate: {
@@ -135,6 +136,7 @@ test('scene action get_next_departures reads now and filters by route', async ()
   const now = Math.floor(Date.now() / 1000);
   stubFetch({
     [TRIP_UPDATES_PATH]: encodeFeed({
+      timestamp: now,
       entities: [
         {
           tripUpdate: {

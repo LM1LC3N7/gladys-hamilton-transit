@@ -166,34 +166,56 @@ afterEach(() => {
   setOutageListener(null);
 });
 
-test('start reads the pauses of the previous run, then connects', async () => {
+test('start reads the pauses and starts the route table, then connects', async () => {
   const gladys = wiredGladys();
   const store = pauses();
-  createApp({
+  const routeTable = idleRouteTable();
+  const app = createApp({
     gladys,
     logger: silent,
     pauses: store,
     timers: manualTimers(),
-    routeTable: idleRouteTable(),
-  }).start();
+    routeTable,
+  });
+  // Nothing read before the start.
+  assert.equal(routeTable.starts, 0);
+  app.start();
   assert.equal(store.calls.load, 1);
+  // Review r1, I1: a module that never starts its route table would never
+  // read the archive, and never follow a service change.
+  assert.equal(routeTable.starts, 1);
+  assert.equal(routeTable.stops, 0);
   assert.equal(gladys.connects, 1);
 });
 
 test('the shutdown handler hands back the pauses save', async () => {
   const gladys = wiredGladys();
   const store = pauses();
+  const routeTable = idleRouteTable();
+  let saved;
+  routeTable.stop = () => {
+    routeTable.stops += 1;
+    return new Promise((resolve) => {
+      saved = resolve;
+    });
+  };
   createApp({
     gladys,
     logger: silent,
     pauses: store,
     timers: manualTimers(),
-    routeTable: idleRouteTable(),
+    routeTable,
   });
   const result = gladys.handlers.shutdown('SIGTERM');
   assert.equal(store.calls.stop, 1);
+  assert.equal(routeTable.stops, 1);
   // The shutdown waits for the pauses and the route table saves.
   assert.ok(result instanceof Promise);
+  let done = false;
+  result.then(() => (done = true));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(done, false, 'the route table save is waited for');
+  saved();
   await result;
 });
 

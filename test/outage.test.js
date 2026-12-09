@@ -261,3 +261,58 @@ test('a line outage drops the scene memory: no event across the hole', async () 
   assert.equal(lastText(gladys, `${LINES_ID}:line_b_line_status`), 'Normal');
   assert.deepEqual(gladys.sceneEvents, []);
 });
+
+// --- Review r1, I3: a frozen TripUpdates feed is an outage, not a board -------
+
+test('a TripUpdates feed frozen for hours, or undated, is never shown as "in 5 min"', async () => {
+  const gladys = createdGladys();
+  const now = Math.floor(Date.now() / 1000);
+  const tripsAt = (timestamp) =>
+    encodeFeed({
+      timestamp,
+      entities: [
+        {
+          tripUpdate: {
+            trip: { tripId: 'T1', routeId: '5828' },
+            stopTimeUpdates: [{ stopId: '1943', departure: { time: now + 300 } }],
+          },
+        },
+      ],
+    });
+  stubFetch({ [TRIPS]: tripsAt(now) });
+  assert.equal(await poll(gladys, STOP_ID), 'ok');
+  assert.equal(lastState(gladys, `${STOP_ID}:departure_1`), 5);
+  const published = gladys.published.length;
+
+  // Six hours old, its bus still "in 5 min": refused at every read, and the
+  // third makes the outage visible.
+  for (const [label, feed] of [
+    ['frozen', tripsAt(now - 6 * 3600)],
+    ['just past the limit', tripsAt(now - STALE_FEED_SECONDS - 60)],
+    ['undated', tripsAt(undefined)],
+  ]) {
+    clearOutages();
+    restoreFetch();
+    stubFetch({ [TRIPS]: feed });
+    clearRealtimeCache();
+    const first = await poll(gladys, STOP_ID);
+    assert.ok(first instanceof Error, label);
+    assert.match(first.userMessage.en, label === 'undated' ? /not dated/ : /frozen for \d+ min/);
+    if (label === 'frozen') {
+      assert.equal(gladys.published.length, published, 'nothing published from it');
+      assert.match(first.userMessage.fr, /figé depuis 360 min/);
+    }
+    await poll(gladys, STOP_ID);
+    await poll(gladys, STOP_ID);
+    assert.equal(lastState(gladys, `${STOP_ID}:departure_1`), NO_DEPARTURE_MINUTES, label);
+    assert.equal(lastText(gladys, `${STOP_ID}:departures`), NO_DATA_SUMMARY.fr, label);
+  }
+
+  // Nine minutes old is still real time; and the board comes back.
+  clearOutages();
+  restoreFetch();
+  stubFetch({ [TRIPS]: tripsAt(now - 9 * 60) });
+  clearRealtimeCache();
+  assert.equal(await poll(gladys, STOP_ID), 'ok');
+  assert.equal(lastState(gladys, `${STOP_ID}:departure_1`), 5);
+});

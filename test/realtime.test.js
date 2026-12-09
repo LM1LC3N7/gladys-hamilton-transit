@@ -283,8 +283,9 @@ test('a wall clock set back an hour neither keeps the feed fresh nor reads it ea
   // An hour back on the wall clock, a minute later on the monotonic one: read.
   await fetchDepartures(config, stop, { now: NOW_MS - 3_600_000, mono: 61_000 });
   assert.equal(calls.length, 2);
-  // An hour forward on the wall clock, 10 s later: not read again.
-  await fetchDepartures(config, stop, { now: NOW_MS + 3_600_000, mono: 71_000 });
+  // An hour forward on the wall clock, 10 s later: not read again (the feed
+  // read, dated an hour ago on that clock, is only asked for its cache here).
+  await getTripUpdates(config, { now: NOW_MS + 3_600_000, mono: 71_000 });
   assert.equal(calls.length, 2);
 });
 

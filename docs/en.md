@@ -61,7 +61,10 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   has changed (otherwise the server answers "not modified" in a few bytes). A
   feed naming an unknown route makes it check again, an hour after the last
   try at most. The table is kept in the integration's storage, so a restart
-  does not download it again.
+  does not download it again while that storage can be read and written
+  (otherwise, not before 10 minutes of running). Across a service change,
+  the previous table is kept too: the old numbers still read until the next
+  version.
 - **Directions and stop descriptions**: Transitous, a free community
   service, asked about once a day per stop (a restart of the integration
   asks again).
@@ -75,7 +78,11 @@ read changes nothing on the devices; after 3 failed reads in a row (or 5
 minutes), they show 999 and an empty route (stops), `Unknown` (express lines)
 and “No data right now” in the summary, and the status line of the
 integration says when the next try is, until the next good read. The
-widgets and the scene actions say it too. The HSR feeds were down for
+widgets and the scene actions say it too. A real-time feed that stops moving
+(older than 10 minutes, or not dated) counts as a failed read: its
+predictions are never shown. The same for a stop with a route filter whose
+buses all name routes the integration does not know yet (right after a
+service change): unknown, not "no departure". The HSR feeds were down for
 several months in 2024: should that happen again, the devices show 999 /
 `Unknown` after those first 5 minutes, not stale values.
 
@@ -166,6 +173,8 @@ does not know yet (right after a service change): it is never shown
 | "HSR did not answer well lately: next try in …"   | Nothing to do: the integration tries again by itself at that time; the devices show 999 / `Unknown`.   |
 | A stop stays at 999                               | No departure coming (at night), or a route filter matching no route of the stop.                       |
 | A departure without its route number              | Right after an HSR service change: the route numbers come back within the hour.                        |
+| "The HSR real-time feed has been frozen for …"    | The HSR server serves an old file: nothing to do, the board comes back when it moves again.            |
+| "HSR route numbers not known yet"                 | Right after a service change, on a stop with a route filter: back within the hour.                     |
 
 ## Privacy, data and licences
 

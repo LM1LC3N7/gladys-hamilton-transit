@@ -67,7 +67,10 @@ Les passages suivis en temps réel sont en vert. Les horaires prévus portent un
   répond « non modifiée » en quelques octets). Un flux qui nomme une ligne
   inconnue la fait revérifier, au plus tôt une heure après le dernier essai.
   La table est gardée dans le stockage de l’intégration : un redémarrage ne la
-  retélécharge pas.
+  retélécharge pas tant que ce stockage se lit et s’écrit (sinon, pas avant
+  10 minutes de fonctionnement). Lors d’un changement de service, la table
+  précédente est gardée aussi : les anciens numéros restent lus jusqu’à la
+  version suivante.
 - **Directions et descriptions d’arrêts** : Transitous, un service
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration redemande).
@@ -83,7 +86,11 @@ ratée ne change rien aux appareils ; après 3 lectures ratées d’affilée (ou
 express) et « Pas de données pour l’instant » dans le résumé, et la ligne
 d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à la
 prochaine bonne lecture. Les widgets et les actions de scène le disent aussi.
-Les flux HSR ont été coupés plusieurs mois en 2024 : si cela se reproduit, les
+Un flux temps réel qui ne bouge plus (plus de 10 minutes, ou non daté) compte
+comme une lecture ratée : ses prévisions ne sont jamais affichées. De même pour
+un arrêt filtré par ligne dont tous les bus nomment des lignes que
+l’intégration ne connaît pas encore (juste après un changement de service) :
+inconnu, pas « aucun passage ». Les flux HSR ont été coupés plusieurs mois en 2024 : si cela se reproduit, les
 appareils affichent 999 / `Inconnu` passé ces 5 premières minutes, pas des
 valeurs périmées.
 
@@ -175,6 +182,8 @@ service) : elle n’est alors jamais affichée `Normal`.
 | « HSR a mal répondu ces derniers temps : prochain essai dans … » | Rien à faire : l’intégration réessaie d’elle-même à ce moment ; les appareils affichent 999 / `Inconnu`.              |
 | Un arrêt reste à 999                                             | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                  |
 | Un passage sans son numéro de ligne                              | Juste après un changement de service HSR : les numéros de ligne reviennent dans l’heure.                              |
+| « Le flux temps réel HSR est figé depuis … »                     | Le serveur HSR sert un ancien fichier : rien à faire, le tableau revient quand il bouge à nouveau.                    |
+| « Numéros de ligne HSR pas encore connus »                       | Juste après un changement de service, sur un arrêt filtré par ligne : retour dans l’heure.                            |
 
 ## Vie privée, données et licences
 

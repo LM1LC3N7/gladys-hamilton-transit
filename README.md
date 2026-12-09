@@ -62,7 +62,8 @@ Requires Gladys **5.3.0** or later.
 - **Directions and stop descriptions**: [Transitous](https://transitous.org/sources/).
 - **Politeness**: a User-Agent naming the integration, one read of each feed
   per interval whatever the number of stops, bodies bounded (8 MB, 24 MB for
-  the archive, 32 MB per inflated file), and a pause per source after a 429,
+  the archive, whose files are inflated as a stream: 8 MB and 100,000 rows
+  each), and a pause per source after a 429,
   a 5xx or no answer (1 minute doubling up to 6 hours, `Retry-After` kept),
   saved in `/data/pauses.json`.
 

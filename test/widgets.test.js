@@ -27,6 +27,7 @@ function routes(extra = {}) {
   const now = Math.floor(Date.now() / 1000);
   return {
     [TRIP_UPDATES_PATH]: encodeFeed({
+      timestamp: now,
       entities: Array.from({ length: 12 }, (_, index) => ({
         tripUpdate: {
           trip: { tripId: `T${index}`, routeId: index % 2 ? '5829' : '5828' },

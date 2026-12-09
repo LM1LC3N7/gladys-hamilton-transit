@@ -40,7 +40,14 @@ setting, button and message.
   run time (daily, conditional, `/data/route-table.json`); some TripUpdates
   come without their route_id (the trip gives it); the lines are named by
   route label (`NETWORK.lines[].routes`), and an alert naming an unknown route
-  makes the other lines `unknown`;
+  makes the other lines `unknown`; the table a new version replaces is kept as
+  the previous one (both orders of a service change), a filtered stop whose
+  departures all have an unknown route fails its read (outage path), never
+  "no departure"; the archive files are inflated as a stream, 8 MB and
+  100,000 rows each; /data failing holds the archive for the first 10 minutes
+  of a run;
+- a TripUpdates feed older than 10 minutes, or without a header timestamp,
+  fails the read (`FrozenFeedError`): never a countdown from a frozen file;
 - the feeds are rebuilt every 60 s: minimum interval 60 s, feed never read
   again under 54 s (`FEED_REBUILD_MS`).
 

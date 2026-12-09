@@ -49,10 +49,38 @@
   hour after a failure, an hour after the last try when a feed names an
   unknown route_id; the attempt is dated in `/data/route-table.json` before
   the request (a restart loop never asks more than once an hour); body bounded
-  at 24 MB in 2 minutes, each inflated file at 32 MB, ZIP offsets checked; a
-  saved table is validated field by field, a future date ignored; /data
-  unreadable is read again every 10 s, nothing waits on it. Until a table is
+  at 24 MB in 2 minutes, each file read inflated as a stream (8 MB, 100,000
+  rows), ZIP offsets checked; a saved table is validated field by field, a
+  future date ignored; /data unreadable is read again after 10 s, doubling to
+  5 minutes, nothing waits on it (see the r1 corrections below). Until a table is
   read, the shipped `gtfs/routes.json` stands in.
+- **Review r1 corrections** (2026-12-09):
+  - I2: the archive files are inflated as a stream (`readCsvColumns`), only
+    the columns read kept, 8 MB and 100,000 rows each (the 2026-10 files:
+    0.7 MB, 14,245 trips); past them the archive is refused, the shipped
+    table stands in, an hour later again. The ZIP itself stays bounded at
+    24 MB in memory (`readBody`).
+  - I3: a TripUpdates feed older than 10 minutes, or without a header
+    timestamp, fails the read (`FrozenFeedError`, its own message): the
+    outage path after 3 reads or 5 minutes. A feed dated in the future is
+    not refused (the clock of the host may be behind).
+  - I4: the table a new version replaces stays as the previous one (in
+    memory and /data), looked up after the table of the day; the same
+    version served again keeps it. Risk accepted: a route_id or trip_id of
+    the old service reused by the new one for another route reads the new
+    one (ids looked up in the table of the day first). A filtered stop whose
+    departures all have an unknown route fails its read
+    (`UNKNOWN_ROUTES_MESSAGE`); when a departure of a known route matches,
+    the board is published (a few `ADDED` trips without a route would
+    otherwise keep a filtered stop in outage for good).
+  - m1: /data unreadable (any file system error but ENOENT) or not writable
+    (the attempt cannot be dated): no archive in the first 10 minutes of a
+    run, then a timer asks it; a restart loop never downloads. m3: a file
+    read but invalid is not read again (the download rewrites it); an
+    unreadable one is read again after 10 s, doubling up to 5 minutes. m4:
+    /data/route-table.json never written past 4 MB (the previous table left
+    out first, then the table; the attempt times always kept).
+  - Mutants added to `scripts/mutants.json` (r1 …), all killed.
 - **Lines** "HSR – Express lines": `b_line` (route 10, B-Line Express) and
   `a_line` (route 20, A-Line Express), ids forever, named by route label (the
   route_ids change). An active alert naming a route_id no table knows makes
@@ -81,7 +109,6 @@
   (41 routes, 14,245 trips, /data/route-table.json 144 KB). Not verified: a full day of polling against the live feeds; the
   behaviour across the next HSR service change (2026-12-26 expected): check
   that the route table is re-read and the route labels come back.
-- /data not writable: the attempt time is not saved, so a restart loop could read the archive at each restart (5 MB, conditional only once a table is saved). Accepted for now.
 - The stop table could be read at run time from the same archive (a new stop
   would need no release); kept shipped for now, as in the sisters.
 - Port `src/api/gtfsZip.js` bounds (offsets, inflate bound) to the sisters'

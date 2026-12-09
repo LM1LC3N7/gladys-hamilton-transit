@@ -200,7 +200,7 @@
   {
     "name": "the archive asked after a stop during the save",
     "file": "src/api/routeTable.js",
-    "from": "  clearTimeout(timer);\n  if (stopped) return null;",
+    "from": "  clearTimeout(timer);\n  if (stopped) return HELD;",
     "to": "  clearTimeout(timer);"
   },
   {
@@ -214,5 +214,125 @@
     "file": "src/config.js",
     "from": "const MIN_POLL_FREQUENCY = 60;",
     "to": "const MIN_POLL_FREQUENCY = 30;"
+  },
+  {
+    "name": "r1 I1: the route table never started",
+    "file": "src/app.js",
+    "from": "      routeTable.start();\n",
+    "to": "\n"
+  },
+  {
+    "name": "r1 I1: the route table not stopped at shutdown",
+    "file": "src/app.js",
+    "from": "Promise.all([pauses.stop(), routeTable.stop()])",
+    "to": "Promise.all([pauses.stop()])"
+  },
+  {
+    "name": "r1 I1: noteRouteId inert",
+    "file": "src/api/routeTable.js",
+    "from": "  if (!routeId || runtimeRouteLabel(routeId) !== null) return;",
+    "to": "  return;"
+  },
+  {
+    "name": "r1 I2: streamed inflate unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (size > maxInflatedBytes) return fail(tooLarge());",
+    "to": "if (false) return fail(tooLarge());"
+  },
+  {
+    "name": "r1 I2: rows unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (this.rows > this.maxRows) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "r1 I2: stored file unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (data.length > maxInflatedBytes) throw tooLarge();",
+    "to": "if (false) throw tooLarge();"
+  },
+  {
+    "name": "r1 I3: a frozen feed published",
+    "file": "src/api/realtime.js",
+    "from": "if (age > STALE_FEED_SECONDS) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "r1 I3: an undated feed published",
+    "file": "src/api/realtime.js",
+    "from": "if (!Number.isInteger(feed.timestamp) || feed.timestamp <= 0) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "r1 I4: filtered stop emptied by unknown routes says no departure",
+    "file": "src/api/realtime.js",
+    "from": "departures.length === 0 && unknownRoutes > 0",
+    "to": "false"
+  },
+  {
+    "name": "r1 I4: the replaced table dropped",
+    "file": "src/api/routeTable.js",
+    "from": "          previous = table;",
+    "to": "          previous = null;"
+  },
+  {
+    "name": "r1 I4: the previous table not looked up for trips",
+    "file": "src/api/routeTable.js",
+    "from": "table?.trips.get(id) ?? previous?.trips.get(id) ?? null",
+    "to": "table?.trips.get(id) ?? null"
+  },
+  {
+    "name": "r1 I4: the previous table not restored from /data",
+    "file": "src/api/routeTable.js",
+    "from": "      previous = tableFromSaved(saved?.previous);",
+    "to": "      previous = null;"
+  },
+  {
+    "name": "r1 I4: the same version replaces the previous table",
+    "file": "src/api/routeTable.js",
+    "from": "if (table && !(next.feedVersion && next.feedVersion === table.feedVersion)) {",
+    "to": "if (table) {"
+  },
+  {
+    "name": "r1 m1: /data trouble does not hold the archive",
+    "file": "src/api/routeTable.js",
+    "from": "  if (dataTrouble && mono - startedAt < DATA_TROUBLE_WAIT_MS) return false;\n",
+    "to": ""
+  },
+  {
+    "name": "r1 m1: a failed save does not hold the request",
+    "file": "src/api/routeTable.js",
+    "from": "if (saved === false && clock.monotonic()",
+    "to": "if (false && clock.monotonic()"
+  },
+  {
+    "name": "r1 m3: an invalid /data read again",
+    "file": "src/api/routeTable.js",
+    "from": "    if (!err.code) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "r1 m3: the /data retry does not grow",
+    "file": "src/api/routeTable.js",
+    "from": "loadRetryMs === null ? LOAD_RETRY_MIN_MS : loadRetryMs * 2",
+    "to": "LOAD_RETRY_MIN_MS"
+  },
+  {
+    "name": "r1 m4: /data written past its bound",
+    "file": "src/api/routeTable.js",
+    "from": "if (Buffer.byteLength(text) <= MAX_SAVED_BYTES) return text;",
+    "to": "return text;"
+  },
+  {
+    "name": "r1 m2 (M16): the archive given the feed timeout",
+    "file": "src/api/routeTable.js",
+    "from": "{ headers, timeoutMs: ARCHIVE_TIMEOUT_MS }",
+    "to": "{ headers }"
+  },
+  {
+    "name": "r1 m2 (M18): /data overwrites the table of the run",
+    "file": "src/api/routeTable.js",
+    "from": "if (!table && restored) {",
+    "to": "if (restored) {"
   }
 ]

@@ -8,10 +8,15 @@
 // of the HSR archive (the HSR numbers its route_ids and trip_ids anew at
 // every service change). At run time the archive comes from the network: every
 // offset is checked against the buffer and every inflated file is bounded, so
-// a broken or hostile archive is refused, never read out of bounds.
+// a broken or hostile archive is refused, never read out of bounds. At run
+// time a file is never inflated whole: `readCsvColumns` inflates it as a
+// stream, keeps only the columns asked for, and stops at its own bounds
+// (inflated bytes, rows), so a small archive inflating to gigabytes, or to
+// millions of rows, costs a few megabytes before it is refused (review r1, I2).
 // -----------------------------------------------------------------------------
 
-import { inflateRawSync } from 'node:zlib';
+import { createInflateRaw, inflateRawSync } from 'node:zlib';
+import { StringDecoder } from 'node:string_decoder';
 
 /** No GTFS file the integration reads is near this once inflated. */
 export const MAX_INFLATED_BYTES = 32 * 1024 * 1024;
@@ -33,6 +38,33 @@ export class ZipError extends Error {
  * @returns {Map<string, () => Buffer>}
  */
 export function zipEntries(zip, { maxInflatedBytes = MAX_INFLATED_BYTES } = {}) {
+  const raw = rawEntries(zip);
+  const entries = new Map();
+  for (const [name, locate] of raw) {
+    entries.set(name, () => {
+      const { method, data } = locate();
+      if (method === 0) {
+        if (data.length > maxInflatedBytes) throw new ZipError(`${name}: too large`);
+        return data;
+      }
+      try {
+        return inflateRawSync(data, { maxOutputLength: maxInflatedBytes });
+      } catch (err) {
+        throw new ZipError(`${name}: ${err.code ?? err.message}`);
+      }
+    });
+  }
+  return entries;
+}
+
+/**
+ * The files of a ZIP archive, by name, located on demand: their compression
+ * method (0 stored, 8 deflated, anything else refused) and their bytes as
+ * stored, every offset checked.
+ * @param {Buffer} zip
+ * @returns {Map<string, () => { method: number, data: Buffer }>}
+ */
+function rawEntries(zip) {
   const need = (pos, length) => {
     if (!Number.isInteger(pos) || pos < 0 || pos + length > zip.length) {
       throw new ZipError('Corrupt ZIP archive (offset out of bounds)');
@@ -69,19 +101,10 @@ export function zipEntries(zip, { maxInflatedBytes = MAX_INFLATED_BYTES } = {}) 
       const dataStart =
         localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
       need(dataStart, compressedSize);
-      const data = zip.subarray(dataStart, dataStart + compressedSize);
-      if (method === 0) {
-        if (data.length > maxInflatedBytes) throw new ZipError(`${name}: too large`);
-        return data;
+      if (method !== 0 && method !== 8) {
+        throw new ZipError(`${name}: unsupported ZIP compression method ${method}`);
       }
-      if (method === 8) {
-        try {
-          return inflateRawSync(data, { maxOutputLength: maxInflatedBytes });
-        } catch (err) {
-          throw new ZipError(`${name}: ${err.code ?? err.message}`);
-        }
-      }
-      throw new ZipError(`${name}: unsupported ZIP compression method ${method}`);
+      return { method, data: zip.subarray(dataStart, dataStart + compressedSize) };
     });
     pos += 46 + nameLength + extraLength + commentLength;
   }
@@ -137,5 +160,194 @@ export function parseCsv(text) {
       out[key] = (values[index] ?? '').trim();
     });
     return out;
+  });
+}
+
+/** A kept field longer than this is cut: no GTFS id is near it. */
+const MAX_KEPT_FIELD = 256;
+
+/**
+ * A CSV parser fed by chunks of text, keeping only some columns: the memory
+ * it holds is the row being read (its kept fields, each cut at
+ * MAX_KEPT_FIELD characters), never the file. Same rules as `parseCsv`.
+ */
+class CsvColumns {
+  /**
+   * @param {string[]} columns the columns kept
+   * @param {(row: Record<string, string>) => void} onRow
+   * @param {{ name: string, maxRows: number }} bounds
+   */
+  constructor(columns, onRow, { name, maxRows }) {
+    this.columns = columns;
+    this.onRow = onRow;
+    this.name = name;
+    this.maxRows = maxRows;
+    this.rows = 0;
+    /** @type {Map<number, string> | null} column index → name, once the header is read */
+    this.kept = null;
+    this.header = [];
+    this.headerField = '';
+    this.values = new Map();
+    this.field = '';
+    this.column = 0;
+    this.quoted = false;
+    this.quotePending = false;
+    this.crPending = false;
+    this.started = false;
+    this.nonEmpty = false;
+  }
+
+  /** @param {string} text */
+  push(text) {
+    let start = 0;
+    if (!this.started && text.length > 0) {
+      this.started = true;
+      if (text.charCodeAt(0) === 0xfeff) start = 1;
+    }
+    for (let i = start; i < text.length; i += 1) {
+      const char = text[i];
+      if (this.crPending) {
+        this.crPending = false;
+        if (char === '\n') continue;
+      }
+      if (this.quotePending) {
+        // A quote inside a quoted field: doubled, or the end of the quoting.
+        this.quotePending = false;
+        if (char === '"') {
+          this.append('"');
+          continue;
+        }
+        this.quoted = false;
+      }
+      if (this.quoted) {
+        if (char === '"') this.quotePending = true;
+        else this.append(char);
+      } else if (char === '"') {
+        this.quoted = true;
+      } else if (char === ',') {
+        this.endField();
+      } else if (char === '\n' || char === '\r') {
+        if (char === '\r') this.crPending = true;
+        this.endRow();
+      } else {
+        this.append(char);
+      }
+    }
+  }
+
+  /** The end of the text. */
+  end() {
+    if (this.quotePending) this.quoted = false;
+    this.endRow();
+  }
+
+  append(char) {
+    this.nonEmpty = true;
+    if (this.kept === null) {
+      if (this.headerField.length < MAX_KEPT_FIELD) this.headerField += char;
+    } else if (this.kept.has(this.column) && this.field.length < MAX_KEPT_FIELD) {
+      this.field += char;
+    }
+  }
+
+  endField() {
+    if (this.kept === null) {
+      this.header.push(this.headerField.trim());
+      this.headerField = '';
+    } else if (this.kept.has(this.column)) {
+      this.values.set(this.column, this.field.trim());
+    }
+    this.field = '';
+    this.column += 1;
+  }
+
+  endRow() {
+    this.endField();
+    const nonEmpty = this.nonEmpty;
+    this.nonEmpty = false;
+    this.column = 0;
+    if (this.kept === null) {
+      const header = this.header;
+      this.header = [];
+      if (!nonEmpty) return;
+      this.kept = new Map();
+      header.forEach((key, index) => {
+        if (this.columns.includes(key)) this.kept.set(index, key);
+      });
+      return;
+    }
+    const values = this.values;
+    this.values = new Map();
+    if (!nonEmpty) return;
+    this.rows += 1;
+    if (this.rows > this.maxRows) {
+      throw new ZipError(`${this.name}: more than ${this.maxRows} rows`);
+    }
+    const row = Object.create(null);
+    for (const [index, key] of this.kept) row[key] = values.get(index) ?? '';
+    this.onRow(row);
+  }
+}
+
+/**
+ * Read some columns of a CSV file of an archive, row by row, without ever
+ * holding the file inflated: it is inflated as a stream and refused (ZipError)
+ * past `maxInflatedBytes` or `maxRows`, after a few chunks of memory at most.
+ *
+ * @param {Buffer} zip
+ * @param {string} name
+ * @param {string[]} columns
+ * @param {(row: Record<string, string>) => void} onRow
+ * @param {{ maxInflatedBytes: number, maxRows: number }} bounds
+ * @returns {Promise<void>}
+ */
+export async function readCsvColumns(zip, name, columns, onRow, { maxInflatedBytes, maxRows }) {
+  const locate = rawEntries(zip).get(name);
+  if (!locate) throw new ZipError(`${name} missing from the archive`);
+  const { method, data } = locate();
+  const parser = new CsvColumns(columns, onRow, { name, maxRows });
+  const decoder = new StringDecoder('utf8');
+  const tooLarge = () => new ZipError(`${name}: over ${maxInflatedBytes} bytes once inflated`);
+  if (method === 0) {
+    if (data.length > maxInflatedBytes) throw tooLarge();
+    parser.push(decoder.write(data));
+    parser.push(decoder.end());
+    parser.end();
+    return;
+  }
+  await new Promise((resolve, reject) => {
+    const inflate = createInflateRaw({ chunkSize: 64 * 1024 });
+    let size = 0;
+    let done = false;
+    const fail = (err) => {
+      if (done) return;
+      done = true;
+      inflate.destroy();
+      reject(err instanceof ZipError ? err : new ZipError(`${name}: ${err.code ?? err.message}`));
+    };
+    inflate.on('data', (chunk) => {
+      if (done) return;
+      size += chunk.length;
+      // Stopped at the first chunk past the bound: nothing more is inflated.
+      if (size > maxInflatedBytes) return fail(tooLarge());
+      try {
+        parser.push(decoder.write(chunk));
+      } catch (err) {
+        fail(err);
+      }
+    });
+    inflate.on('error', fail);
+    inflate.on('end', () => {
+      if (done) return;
+      try {
+        parser.push(decoder.end());
+        parser.end();
+        done = true;
+        resolve();
+      } catch (err) {
+        fail(err);
+      }
+    });
+    inflate.end(data);
   });
 }
