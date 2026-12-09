@@ -1,0 +1,88 @@
+# TODO
+
+## Decisions
+
+- **Version 0.1.0** set by hand in package.json, the lock, the manifest and
+  `docker_image` (first release; the Release workflow takes over after).
+- **Base**: gladys-york-region-transit (lot 29, reviewed APPROVED), the
+  neighbour named by the lot: same code base (open GTFS-Realtime TripUpdates
+  and alerts, no key, no bike share). Copied whole, then `src/network.js`,
+  `gtfs/`, the texts and the HSR quirks below. `.github/` is the template's,
+  unchanged.
+- **Licence of the data**: City of Hamilton Open Data Licence v1.1 (January
+  2017), re-read on 2026-12-09: worldwide, royalty-free, perpetual, commercial
+  use allowed; the attribution statement "Contains public sector Data made
+  available under the City of Hamilton's Open Data Licence" is required; names,
+  crests, logos, marks and official symbols excluded; no endorsement. The
+  statement is in the README, docs/en.md, docs/fr.md, THIRD_PARTY_NOTICES.md,
+  the manifest setup text, and closes the "connected" status line (quoted in
+  English in both languages: it is the licence's wording). It is not on the
+  widgets: 90 characters, over the 80 a widget text keeps (Gladys would cut
+  it), and a third text is dropped by the content budget.
+- **No logo, no cover logo**: the licence excludes the City's logos (and the
+  HSR is a City service); per Louis's rule of 2026-12-05 the logo is used
+  unless the terms forbid it — they do. Generated cover (dusk, generic bus,
+  departures board), generic colours, not the HSR livery. Brand mention
+  ("unofficial, not affiliated nor endorsed by the City of Hamilton") in the
+  README, the docs and the notices.
+- **Name**: "Hamilton Street Railway" in the store (23 characters),
+  descriptive; device prefix "HSR – ". The licence does not grant the names
+  as marks, it is used nominatively (what the integration reads), never as a
+  logo.
+- **Source still open**: `opendata.hamilton.ca/GTFS-RT/GTFS_TripUpdates.pb`,
+  `GTFS_ServiceAlerts.pb` and `GTFS-Static/google_transit.zip` answer 200
+  without key on 2026-12-09 (TripUpdates 1 MB, rebuilt every 60 s; static
+  feed `2026 Fall_20261001`, valid until 2026-12-26). No terms beyond the open
+  data licence, no registration.
+- **Stop codes shared by several stops** (643 codes, 1,493 stops in the GTFS
+  of 2026-10, 656 in the 2025 winter one): a group that is not a station nor
+  the platforms of one parent is split, each stop keyed `<code>-<stop_id>`
+  ("2186-2772"); the code typed alone is answered with the list of keys and
+  names (status line, "Find a stop"). Merging them would have shown the
+  buses of stops hundreds of metres apart as one stop. The codes match the
+  HSR timetables (checked on route 24).
+- **Route table of the day** (`src/api/routeTable.js`): the HSR renumbers its
+  route_ids and trip_ids at every service change (0 of 41 route_ids kept
+  between the 2025 winter and the 2026 fall GTFS), and 4,759 of 24,234 stop
+  time updates come without a route_id. The archive (5 MB) is read at run
+  time: once a day at most, with `If-None-Match` / `If-Modified-Since`, an
+  hour after a failure, an hour after the last try when a feed names an
+  unknown route_id; the attempt is dated in `/data/route-table.json` before
+  the request (a restart loop never asks more than once an hour); body bounded
+  at 24 MB in 2 minutes, each inflated file at 32 MB, ZIP offsets checked; a
+  saved table is validated field by field, a future date ignored; /data
+  unreadable is read again every 10 s, nothing waits on it. Until a table is
+  read, the shipped `gtfs/routes.json` stands in.
+- **Lines** "HSR – Express lines": `b_line` (route 10, B-Line Express) and
+  `a_line` (route 20, A-Line Express), ids forever, named by route label (the
+  route_ids change). An active alert naming a route_id no table knows makes
+  every line it does not mark `unknown`, never `normal` (it may be about one
+  of them). Detours (effect 4) are notices, as in the sisters.
+- **Interval floor 60 s** (the feeds are rebuilt every 60 s), the feed never
+  read again under 54 s (`FEED_REBUILD_MS`, the 0.9 tolerance of the poll
+  schedule: one read per rebuild, never a tick late).
+- **Stop names**: `tidyName` writes the capitals of the feed in mixed case,
+  keeps "at"/"opposite", GO, HSR…, "MacNab", "McMaster", "O'Neil".
+- **Search example** "King at Sherman": MacNab Transit Terminal is a station
+  without a code in the GTFS, the search would not find it.
+- **No `keywords`** in the manifest; category `transport`; `countries`
+  `["CA"]` with `gladys_version` `>=5.3.0` (as the neighbour).
+- **Tests**: real feeds read from the VM on 2026-12-09 for the checks above
+  (decoded with the module's decoder, nothing captured kept); the suite uses
+  synthetic feeds and archives only (`test/helpers/zip.js`).
+
+## Open questions for Louis
+
+- None blocking.
+
+## Next
+
+- Verified 2026-12-09: `gi install` RUNNING 30 s later, the live archive read
+  (41 routes, 14,245 trips, /data/route-table.json 144 KB). Not verified: a full day of polling against the live feeds; the
+  behaviour across the next HSR service change (2026-12-26 expected): check
+  that the route table is re-read and the route labels come back.
+- /data not writable: the attempt time is not saved, so a restart loop could read the archive at each restart (5 MB, conditional only once a table is saved). Accepted for now.
+- The stop table could be read at run time from the same archive (a new stop
+  would need no release); kept shipped for now, as in the sisters.
+- Port `src/api/gtfsZip.js` bounds (offsets, inflate bound) to the sisters'
+  `scripts/update-stops.mjs` if they ever read an archive at run time.
