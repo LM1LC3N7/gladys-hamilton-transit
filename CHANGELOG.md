@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
 ### Added
 
 - First version, derived from gladys-york-region-transit (the code base shared
@@ -30,4 +32,5 @@ the notes of the version's GitHub Release.
 - The attribution statement of the City of Hamilton Open Data Licence in the
   docs and at the end of the status line.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-hamilton-transit/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-hamilton-transit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-hamilton-transit/releases/tag/v0.1.1

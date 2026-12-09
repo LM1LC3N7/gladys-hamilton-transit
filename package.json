@@ -1,6 +1,6 @@
 {
   "name": "gladys-hamilton-transit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for the Hamilton Street Railway (HSR, Ontario): next bus departures in real time and B-Line / A-Line status.",
   "type": "module",
