@@ -334,5 +334,11 @@
     "file": "src/api/routeTable.js",
     "from": "if (!table && restored) {",
     "to": "if (restored) {"
+  },
+  {
+    "name": "the localized title is read as a plain text",
+    "file": "src/widgets/index.js",
+    "from": "name !== null && typeof name === 'object'",
+    "to": "false"
   }
 ]
