@@ -117,3 +117,5 @@
 ## Next patch
 
 Review r2 minors: bound the CSV header column count, refuse an archive without trip_id/route_id columns, test the 24 MB bound by failure not timeout, document the partial board of a filtered stop.
+
+Flaky test (found by the Barrie review, lot 31): `test/outage.test.js:266-290` uses `now + 300`, which fails when the clock crosses a second boundary; use `now + 330` as in gladys-barrie-transit.
