@@ -2014,5 +2014,101 @@
     "file": "src/network.js",
     "from": "rebuildMs: 54_000",
     "to": "rebuildMs: 30_000"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "the next trip of a detoured vehicle taken for the detoured one",
+    "from": "        tripUpdate?.properties.tripId ||\n        tripUpdate?.trip.affectedTripId ||\n",
+    "to": "        tripUpdate?.trip.affectedTripId ||\n        tripUpdate?.properties.tripId ||\n"
+  },
+  {
+    "file": "src/api/gtfsRealtime.js",
+    "name": "a trip named by its selector only is lost",
+    "from": "        tripUpdate?.trip.affectedTripId ||\n",
+    "to": ""
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "a stop with a new code gets a new key",
+    "from": "const key = keyOf.get(ownId(row.stop_id));",
+    "to": "const key = undefined;"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "a merged stop_id taken for a new stop",
+    "from": "keyOf.get(ownId(row.stop_id))",
+    "to": "keyOf.get(row.stop_id)"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "a stop gone from the GTFS leaves the table",
+    "from": "      stops.push(old);\n",
+    "to": ""
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the first description of a merged stop taken",
+    "from": "found.find((row) => key.split('-')[0] === row.stop_code) ?? found[0]",
+    "to": "found[0]"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the id of the feed lost once merged",
+    "from": "...ids.filter((id) => id === ownId(id)), ...given",
+    "to": "...given"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "former merged ids kept",
+    "from": "ids.filter((id) => id === ownId(id))",
+    "to": "ids"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "a merged stop still asked by its former id",
+    "from": "query.every((id) => given.includes(id)) ? query : [main.stop_id]",
+    "to": "query"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "a code of the table given to another stop",
+    "from": "knownRows.has(code) || Object.hasOwn(shared, code)",
+    "to": "false"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the code of a stop of the table given to another one",
+    "from": "knownRows.has(code) || Object.hasOwn(shared, code)",
+    "to": "Object.hasOwn(shared, code)"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the shared code of the table given to a stop",
+    "from": "knownRows.has(code) || Object.hasOwn(shared, code)",
+    "to": "knownRows.has(code)"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the stops behind a shared code forgotten",
+    "from": "shared[code] ??= [];",
+    "to": "shared[code] = [];"
+  },
+  {
+    "file": "scripts/update-stops.mjs",
+    "name": "the table it starts from changed",
+    "from": "[code, [...keys]]",
+    "to": "[code, keys]"
+  },
+  {
+    "file": "src/network.js",
+    "name": "the dash after the route kept",
+    "from": "headsign.replace(/^-\\s+/, '')",
+    "to": "headsign"
+  },
+  {
+    "name": "shared reading aged on the wall clock with a negative age fresh",
+    "file": "src/devices/readings.js",
+    "from": "if (last && age >= 0 && age < maxAgeMs)",
+    "to": "if (last && age < maxAgeMs)"
   }
 ]

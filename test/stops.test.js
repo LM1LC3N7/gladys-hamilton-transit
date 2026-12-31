@@ -55,6 +55,29 @@ test('a code the HSR gives to several stops apart is split, each stop with its o
   );
 });
 
+test('the stops the GTFS renamed keep their key, and are asked by an id Transitous knows', () => {
+  for (const key of [
+    '2318-1312',
+    '2395-3250',
+    '2549-356086',
+    '5622-356170',
+    '5623-355923',
+    '5623-356169',
+  ]) {
+    const { ids, query } = stopByCode(key);
+    const own = key.split('-')[1];
+    assert.equal(ids[0], own, 'the id of the feed');
+    assert.equal(ids.length, 3);
+    assert.ok(ids.slice(1).every((id) => id.startsWith(`${own}_merged_`)));
+    assert.equal(query.length, 1);
+    assert.ok(ids.slice(1).includes(query[0]));
+  }
+  // The HSR gave new codes to its stops in 2026-12: the table keeps the old ones, the
+  // keys of the devices, and has the new one of a new stop.
+  assert.equal(stopByCode('1002-2318').name, 'Nash opposite Denten');
+  assert.deepEqual(stopByCode('72632').ids, ['2097']);
+});
+
 test('route ids become the labels riders use', () => {
   // The shipped table (gtfs/routes.json): the short name without its zeros.
   assert.equal(routeLabel('5828'), '1');
@@ -177,6 +200,55 @@ test('the stop table groups the platforms of a station under its code, splits a 
     gtfsRouteLabel({ route_id: '2', route_short_name: '', route_long_name: 'Expo Line' }),
     'Expo Line',
   );
+});
+
+test('a new GTFS changes no key of the table and drops no stop', () => {
+  const header = 'stop_id,stop_code,stop_name,stop_lat,stop_lon,parent_station';
+  const first = buildStops(
+    parseCsv(
+      [
+        header,
+        '7,100,Alone,45.1,-75.1,',
+        '8,200,East,45.2,-75.2,',
+        '9,200,West,45.3,-75.3,',
+        '10,300,Closed,45.4,-75.4,',
+      ].join('\n'),
+    ),
+    (row) => row.stop_name,
+  );
+  const rows = parseCsv(
+    [
+      header,
+      // A new code; a new name.
+      '7,71000,Alone renamed,45.1,-75.1,',
+      // Two descriptions of one stop, the new one first.
+      '8_merged_22,72000,East new,45.2,-75.2,',
+      '8_merged_11,200,East,45.2,-75.2,',
+      // New stops: two with a code of the table, one with its own.
+      '11,100,Other,45.5,-75.5,',
+      '12,200,Third,45.6,-75.6,',
+      '13,73000,New,45.7,-75.7,',
+    ].join('\n'),
+  );
+  const second = buildStops(rows, (row) => row.stop_name, new Set(), first);
+  assert.deepEqual(second.stops, [
+    ['100', 'Alone renamed', 45.1, -75.1, ['7'], ['7']],
+    ['100-11', 'Other', 45.5, -75.5, ['11'], ['11']],
+    ['200-8', 'East', 45.2, -75.2, ['8', '8_merged_22', '8_merged_11'], ['8_merged_11']],
+    // Not in the GTFS any more: as they were.
+    ['200-9', 'West', 45.3, -75.3, ['9'], ['9']],
+    ['200-12', 'Third', 45.6, -75.6, ['12'], ['12']],
+    ['300', 'Closed', 45.4, -75.4, ['10'], ['10']],
+    ['73000', 'New', 45.7, -75.7, ['13'], ['13']],
+  ]);
+  assert.deepEqual(second.shared, { 100: ['100-11'], 200: ['200-8', '200-9', '200-12'] });
+  // The table it starts from is left alone.
+  assert.deepEqual(first.shared, { 200: ['200-8', '200-9'] });
+  // Run again, nothing moves; with other merged ids, the former ones go.
+  const again = (next) => buildStops(next, (row) => row.stop_name, new Set(), second).stops;
+  assert.deepEqual(again(rows), second.stops);
+  const later = again(parseCsv(`${header}\n8_merged_33,72000,East,45.2,-75.2,`));
+  assert.deepEqual(later[2], ['200-8', 'East', 45.2, -75.2, ['8', '8_merged_33'], ['8_merged_33']]);
 });
 
 test('the ZIP reader finds a deflated file in an archive', () => {

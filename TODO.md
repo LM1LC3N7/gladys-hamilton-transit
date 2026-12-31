@@ -118,8 +118,10 @@
 - **The stop Transitous refused the least goes first at the end of a pause**
   (`letsOthersGo`, src/api/transitous.js): after a failure of Transitous of 20 minutes or
   more, a stop refused for good, first in the list, took the end of every pause and left
-  the others without a timetable. Simulated over 36 hours with 1 to 3 such stops, failures
-  of 20 to 240 minutes: 0 minutes lost.
+  the others without a timetable. Simulated over 36 hours with 10 stops (2026-12-31), minutes
+  without a timetable for the others: 1 to 7 with 1 to 3 such stops and a failure of up to
+  40 minutes; after 240 minutes, 1 with one such stop, 181 with two, 901 with three; after
+  600 minutes, 542 to 901 (605 with none: the pause itself).
 - **A trip sent in two updates, minutes apart**, keeps its planned time and direction on
   both (`pairCalls`, src/api/board.js), and is remembered until the later one has gone by.
 - **A stop listed twice in a row in one update** (arrival, then departure, of a stop where
@@ -158,11 +160,14 @@
   nearest scheduled one of its route within 10 minutes. Not seen here.
 - The timetable has seconds (80 % of the times), Transitous gives whole minutes: a "~"
   may go off the list up to a minute early.
-- Three stops (2318-1312, 2395-3250, 2549-356086) have another stop_id in the GTFS of
-  2026-12 ("1312_merged_2244237"), the feed keeps the old one: Transitous answers 404,
-  they show the tracked buses only, "(incomplete list)".
-- 16 stops of the feed are not in the shipped table (2026-12-30): `npm run update-stops`
-  before the next release, keeping the stop_ids of the three above.
+- Six stops (2318-1312, 2395-3250, 2549-356086, 5622-356170, 5623-355923, 5623-356169) are
+  asked to Transitous by the id the GTFS of 2026-12 gives them ("1312_merged_2244237",
+  CLAUDE.md "Static GTFS"). If the next GTFS numbers them again, Transitous answers 404 and
+  they show the tracked buses only, "(incomplete list)", until `npm run update-stops`.
+- The new five-digit codes of the HSR are unknown to the integration, but for the 17 stops
+  added on 2026-12-31, which have no other: a stop is chosen by its former code or found by
+  its name. Not checked: which code the signs show.
+- One stop of the feed (2166) is not in the GTFS (2026-12-31), so not in the table.
 
 ## Open questions for Louis
 
@@ -171,7 +176,9 @@
 ## Next
 
 - Mutants: 336 in `scripts/mutants.json`, with those of the pilot; those of the changed
-  files (307) run and killed on 2026-12-31.
+  files (307) run and killed on 2026-12-31. Then 352: the 49 of the decoder, of
+  `src/network.js`, `src/devices/readings.js` and `scripts/update-stops.mjs` run and killed
+  the same day.
 - Verified 2026-12-09: `gi install` RUNNING 30 s later, the live archive read
   (41 routes, 14,245 trips, /data/route-table.json 144 KB). Not verified: a full day of polling against the live feeds; the
   behaviour across the next HSR service change (2026-12-26 expected): check

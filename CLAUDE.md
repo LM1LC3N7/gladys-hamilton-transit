@@ -139,6 +139,12 @@ cards.
   capitals with "at"/"opposite" in lower case: `tidyName` (src/network.js).
   The stop codes match the HSR timetables (route 24: Rymal opposite Sulmona
   2187, James at Bold 1303).
+  Read again on 2026-12-31: it holds two services, and gives new codes, of five digits, to
+  2,326 of the 2,344 stops of the table it has under the same stop_id ("1002-2318" is "71321").
+  The key of a stop is the id of the devices of the users: `buildStops` keeps it, found by
+  the stop_id. Six stops come twice, as `<stop_id>_merged_<n>` (one per service, at the
+  same place) while the feed keeps the stop_id: the table has the three ids, and asks
+  Transitous for one (it answers for both, under the id of the service of the day).
 - **Route ids**: renumbered at every service change (2025 winter vs 2026
   fall: 0 of 41 kept; stop_ids: 2,261 of 2,262 kept their code). Short names
   keep their zeros ("01"): labels without zeros ("1"), "X IND", "TC230".
@@ -177,8 +183,8 @@ cards.
 
 ## The board of a stop (`src/api/board.js`)
 
-The feed alone said "no departure" at one stop in ten where a bus was due within the
-hour (2026-12-30). What holds the two sources together:
+The feed alone said "no departure" at 14.9 % of the stops where a bus was due within the
+hour (2026-12-30, 30 reads in the evening). What holds the two sources together:
 
 - **One bus, one departure.** `pairCalls` pairs each call of the feed with a call of
   the timetable: trip_id and day of service, then, for a trip_id the timetable does not

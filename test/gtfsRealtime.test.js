@@ -399,6 +399,38 @@ test('trip_properties: the trip_id of an empty descriptor, the headsign bounded'
   assert.equal(named.headsign, 'TO CIVIC CENTER');
 });
 
+test('a trip on a detour and the next one of its vehicle: one selector, two trips', () => {
+  const update = (tripProperties, minutes) => ({
+    tripUpdate: {
+      trip: { affectedTripId: 'DETOURED' },
+      tripProperties,
+      stopTimeUpdates: [{ stopId: '1402', departure: { time: NOW + minutes * 60 } }],
+    },
+  });
+  const { stopTimes, runs } = decodeTripUpdates(
+    encodeFeed({
+      timestamp: NOW,
+      entities: [
+        update({ tripId: 'DETOURED' }, 1),
+        update({ tripId: 'NEXT' }, 30),
+        // The selector is all there is.
+        update(undefined, 2),
+        update({ tripId: '' }, 3),
+      ],
+    }),
+    ['1402'],
+  );
+  const expected = ['DETOURED', 'NEXT', 'DETOURED', 'DETOURED'];
+  assert.deepEqual(
+    stopTimes.map(({ tripId }) => tripId),
+    expected,
+  );
+  assert.deepEqual(
+    runs.map(({ tripId }) => tripId),
+    expected,
+  );
+});
+
 test('every trip is told with its day, its state and the first stop it still lists', () => {
   const feed = encodeFeed({
     entities: [

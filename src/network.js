@@ -93,6 +93,12 @@ export const NETWORK = {
     routeLabel: null,
   },
 
+  /**
+   * "16 - MEADOWLANDS TERMINAL via WILSON": without its route, the dash is left.
+   * A variant stays: "16f - MEADOWLANDS TERMINAL via FIDDLERS GREEN".
+   */
+  tidyHeadsign: (headsign) => headsign.replace(/^-\s+/, ''),
+
   /** Transitous ids are the GTFS ids behind this prefix: `ca-on-Hamilton-Street-Railway_1005`. */
   transitousPrefix: 'ca-on-Hamilton-Street-Railway_',
 

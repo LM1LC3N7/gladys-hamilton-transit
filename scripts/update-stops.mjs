@@ -10,16 +10,18 @@
 // container to read a 2 MB file out of it. The table also makes the stop
 // search and the "near my home" suggestions instant and free of any request.
 //
-// Stop ids and codes are stable across the operator's schedule changes; run
-// this script before a release when the operator adds stops (a code missing
-// from the table is reported to the user as unknown).
+// Run this script before a release when the operator adds stops (a code missing
+// from the table is reported to the user as unknown). The key of a stop is the id
+// of the devices of the users: a stop already in the table keeps it, whatever the
+// operator does of its code (the HSR gave new ones to nearly all its stops in the
+// GTFS of 2026-12), and stays when the GTFS has it no more.
 //
 // No dependency: the archive is read with a minimal ZIP reader (central
 // directory + raw inflate, both in node:zlib's reach) and a CSV parser that
 // handles the quoted fields of GTFS.
 // -----------------------------------------------------------------------------
 
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { parseCsv, zipEntries } from '../src/api/gtfsZip.js';
 import { labelOfRoute } from '../src/api/routeTable.js';
 import { NETWORK } from '../src/network.js';
@@ -29,6 +31,13 @@ import { USER_AGENT } from '../src/api/http.js';
 export { labelOfRoute as routeLabel };
 // The archive readers, shared with the run time (src/api/gtfsZip.js).
 export { parseCsv, zipEntries };
+
+/**
+ * The stop_id behind the one a GTFS made of two services gives a stop whose
+ * description changed in between: "1312_merged_2244237" and "1312_merged_2244243"
+ * are the 1312 of the real-time feed.
+ */
+const ownId = (id) => id.replace(/_merged_\d+$/, '');
 
 /**
  * The stop table: one entry per stop code.
@@ -53,13 +62,29 @@ export { parseCsv, zipEntries };
  * @param {Record<string, string>[]} rows of stops.txt
  * @param {(row: Record<string, string>) => string} stopName
  * @param {Set<string>} [scheduleOnly] stop_ids the real-time feed leaves out
+ * @param {{ stops: (string | number | string[])[][], shared: Record<string, string[]> }}
+ *   [known] the table as it is: its stops keep their key, found by their stop_ids
  * @returns {{ stops: (string | number | string[])[][], shared: Record<string, string[]> }}
  *   stops: [key, name, lat, lon, ids, query, scheduleOnly?]
  */
-export function buildStops(rows, stopName, scheduleOnly = new Set()) {
+export function buildStops(
+  rows,
+  stopName,
+  scheduleOnly = new Set(),
+  known = { stops: [], shared: {} },
+) {
+  const keyOf = new Map(
+    known.stops.flatMap(([key, , , , ids]) => ids.map((id) => [ownId(id), key])),
+  );
+  const knownRows = new Map(known.stops.map(([key]) => [key, []]));
   const byCode = new Map();
   const children = new Map();
   for (const row of rows) {
+    const key = keyOf.get(ownId(row.stop_id));
+    if (key !== undefined) {
+      knownRows.get(key).push(row);
+      continue;
+    }
     // A station stands for its platforms (location_type 0), not for its
     // entrances (2): only a platform has departures.
     if (row.parent_station && ['', '0'].includes(row.location_type ?? '')) {
@@ -74,7 +99,9 @@ export function buildStops(rows, stopName, scheduleOnly = new Set()) {
     byCode.set(row.stop_code, list);
   }
   const stops = [];
-  const shared = {};
+  const shared = Object.fromEntries(
+    Object.entries(known.shared).map(([code, keys]) => [code, [...keys]]),
+  );
   const entryOf = (key, group, station) => {
     const main = station ?? group[0];
     const ids = new Set(group.map((row) => row.stop_id));
@@ -98,15 +125,34 @@ export function buildStops(rows, stopName, scheduleOnly = new Set()) {
     if ([...ids].every((id) => scheduleOnly.has(id))) entry.push(1);
     return entry;
   };
+  for (const old of known.stops) {
+    const [key, , , , ids, query] = old;
+    const found = knownRows.get(key);
+    if (found.length === 0) {
+      stops.push(old);
+      continue;
+    }
+    // The description the key comes from, when the GTFS has several.
+    const main = found.find((row) => key.split('-')[0] === row.stop_code) ?? found[0];
+    const given = found.map((row) => row.stop_id);
+    const entry = entryOf(key, [main], undefined);
+    // The feed says "1312", Transitous one or the other of the merged ids, whichever
+    // is asked.
+    entry[4] = [...new Set([...ids.filter((id) => id === ownId(id)), ...given])];
+    entry[5] = query.every((id) => given.includes(id)) ? query : [main.stop_id];
+    stops.push(entry);
+  }
   for (const [code, group] of byCode) {
     const station = group.find((row) => row.location_type === '1');
     const parents = new Set(group.map((row) => row.parent_station));
     const oneParent = parents.size === 1 && !parents.has('');
-    if (group.length === 1 || station || oneParent) {
+    // A code of the table is not given to another stop.
+    const taken = knownRows.has(code) || Object.hasOwn(shared, code);
+    if (!taken && (group.length === 1 || station || oneParent)) {
       stops.push(entryOf(code, group, station));
       continue;
     }
-    shared[code] = [];
+    shared[code] ??= [];
     for (const row of group) {
       const key = `${code}-${row.stop_id}`;
       shared[code].push(key);
@@ -181,7 +227,9 @@ async function main() {
   };
 
   const generated = new Date().toISOString().slice(0, 10);
-  const scheduleOnly = NETWORK.gtfs.scheduleOnlyRoutes
+  // stop_times.txt is only read when it is needed: the one of the HSR is past what
+  // the ZIP reader takes.
+  const scheduleOnly = NETWORK.gtfs.scheduleOnlyRoutes?.length
     ? stopsServedOnlyBy(
         entries.get('trips.txt')().toString('utf8'),
         entries.get('stop_times.txt')().toString('utf8'),
@@ -191,13 +239,16 @@ async function main() {
   // A regional feed (ETS) also lists the stops of its neighbours: only the
   // operator's own are kept.
   const keepStop = NETWORK.gtfs.keepStop ?? (() => true);
-  const { stops, shared } = buildStops(read('stops.txt').filter(keepStop), stopName, scheduleOnly);
+  const table = 'gtfs/stops.json';
+  const known = existsSync(table) ? JSON.parse(readFileSync(table, 'utf8')) : undefined;
+  const rows = read('stops.txt').filter(keepStop);
+  const { stops, shared } = buildStops(rows, stopName, scheduleOnly, known);
   const routes = buildRoutes(read('routes.txt'));
 
   mkdirSync('gtfs', { recursive: true });
   // One stop per line: the diff of a regeneration then reads stop by stop.
   writeFileSync(
-    'gtfs/stops.json',
+    table,
     `{"generated":"${generated}","source":${JSON.stringify(url)},"stops":[\n` +
       stops.map((stop) => JSON.stringify(stop)).join(',\n') +
       `\n],"shared":${JSON.stringify(shared)}}\n`,
@@ -206,6 +257,11 @@ async function main() {
     'gtfs/routes.json',
     `${JSON.stringify({ generated, source: url, routes }, null, 1)}\n`,
   );
+  const inGtfs = new Set(rows.map((row) => row.stop_id));
+  const gone = stops.filter(([, , , , ids]) => !ids.some((id) => inGtfs.has(id)));
+  if (gone.length > 0) {
+    console.log(`Kept, though not in the GTFS any more: ${gone.map(([key]) => key).join(', ')}`);
+  }
   console.log(
     `${stops.length} stops (${Object.keys(shared).length} codes shared by several stops, ` +
       `${stops.filter((stop) => stop[6]).length} timetable only), ` +

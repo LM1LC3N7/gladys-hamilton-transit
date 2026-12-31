@@ -521,6 +521,9 @@ test('headsigns lose the route they repeat', () => {
   assert.equal(tidyHeadsign('UBC', '99'), 'UBC');
   // A direction after the terminus is kept.
   assert.equal(tidyHeadsign('Eastgate - EB', '10'), 'Eastgate - EB');
+  // The HSR: "16 - MEADOWLANDS TERMINAL via WILSON"; a variant keeps its letter.
+  assert.equal(tidyHeadsign('16 - MEADOWLANDS TERMINAL', '16'), 'MEADOWLANDS TERMINAL');
+  assert.equal(tidyHeadsign('16f - MEADOWLANDS TERMINAL', '16'), '16f - MEADOWLANDS TERMINAL');
 });
 
 test('a route is read as the stop table writes it, spaces in the headsign or not', async (t) => {

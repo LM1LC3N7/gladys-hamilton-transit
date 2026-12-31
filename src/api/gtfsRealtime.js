@@ -300,8 +300,9 @@ function readTripDescriptor(reader) {
     } else if (field === 6 && wire === WIRE.VARINT) {
       trip.directionId = reader.readVarint();
     } else if (field === 7 && wire === WIRE.LENGTH_DELIMITED) {
-      // A trip on a detour (trip modifications, ETS) is named by the trip it
-      // modifies, without a trip_id of its own.
+      // A trip on a detour (trip modifications, ETS) comes without a trip_id. The
+      // selector names the trip the detour changes: this one, or the one before it of
+      // the same vehicle (`decodeTripUpdates`).
       const selector = reader.readMessage();
       forEachField(selector, (selectorField, selectorWire) => {
         if (selectorField === 2 && selectorWire === WIRE.LENGTH_DELIMITED) {
@@ -487,11 +488,13 @@ export function decodeTripUpdates(buffer, watchedStopIds) {
       // An empty watch list still walks the entities, for the header and the
       // well-formedness check: the connection test relies on it.
       const tripUpdate = readEntity(reader.readMessage(), stopIds);
-      // An empty string is no trip (Halifax's twin updates).
+      // An empty string is no trip (Halifax's twin updates). The properties come before
+      // the selector: with the same selector, the vehicle on a detour also sends its next
+      // trip, which only they name (Guelph, Halifax, Edmonton).
       const tripId =
         tripUpdate?.trip.tripId ||
-        tripUpdate?.trip.affectedTripId ||
         tripUpdate?.properties.tripId ||
+        tripUpdate?.trip.affectedTripId ||
         undefined;
       const startDate = tripUpdate?.trip.startDate || undefined;
       const startTime = tripUpdate?.trip.startTime || undefined;

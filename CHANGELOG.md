@@ -28,6 +28,8 @@ the notes of the version's GitHub Release.
   triggers and for "Read the next departures", which also gets "Following one tracked
   live".
 
+- 17 stops, most of them on Main and Ottawa.
+
 ### Changed
 
 - "Read the next departures", the widget and the devices give a scheduled departure
@@ -41,6 +43,7 @@ the notes of the version's GitHub Release.
 
 - "No departure" (999) at one stop in seven where a bus was due within the hour.
 - A bus ending its trip at the stop was listed as a departure.
+- Some destinations began with a dash ("- HEAD STREET via DOWNTOWN DUNDAS").
 - A timetable that does not answer or does not cover today is said: "(incomplete
   list)", or "departures unknown".
 - A stop the timetable service refuses each time no longer deprives the others of their
