@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-31
+
 ### Security
 
 - `ws` 8.23.4 in the lock (GHSA-rx28-c24h-x234, memory exhaustion through retained buffers;
@@ -84,6 +86,7 @@ the notes of the version's GitHub Release.
 - The attribution statement of the City of Hamilton Open Data Licence in the
   docs and at the end of the status line.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-hamilton-transit/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/LM1LC3N7/gladys-hamilton-transit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/LM1LC3N7/gladys-hamilton-transit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/LM1LC3N7/gladys-hamilton-transit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LM1LC3N7/gladys-hamilton-transit/releases/tag/v0.1.1
