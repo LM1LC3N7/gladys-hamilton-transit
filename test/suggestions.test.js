@@ -21,7 +21,7 @@ import { describeStatus, inventory } from '../src/status.js';
 
 function routes() {
   return {
-    '/v5/stoptimes': stopTimesPayload(Date.now(), [{ minutes: 3 }, { minutes: 9 }]),
+    '/v5/stoptimes': stopTimesPayload(Date.now(), [{ minutes: 3.5 }, { minutes: 9.5 }]),
   };
 }
 
@@ -53,6 +53,22 @@ test('the closest stops are suggested, named the way people know them', async ()
   const names = buildDiscoveredDevices(gladys, config).map((device) => device.name);
   assert.match(names[0], /^HSR – King at Sherman/);
   assert.ok(names.every((name) => name.startsWith('HSR – ')));
+});
+
+test('the logs say neither the name of the house nor the stops around it', async (t) => {
+  stubFetch(routes());
+  const gladys = createFakeGladys();
+  const logged = [];
+  for (const level of ['log', 'warn', 'error']) {
+    t.mock.method(console, level, (...parts) => logged.push(parts.join(' ')));
+  }
+  gladys.houses[0].name = 'Chez Camille';
+  const { stops } = await refreshSuggestions(gladys, normalizeConfig({ nearby_stops: 3 }));
+  const text = logged.join('\n');
+  assert.match(text, /Near the house: 3 stop\(s\)/);
+  for (const secret of ['Chez Camille', ...stops.map(({ label }) => label)]) {
+    assert.ok(!text.includes(secret), secret);
+  }
 });
 
 test('no located house, no permission, nothing wanted: each has its own status', async () => {

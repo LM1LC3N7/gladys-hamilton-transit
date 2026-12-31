@@ -200,7 +200,7 @@ export async function refreshSuggestions(gladys, config) {
     next.status = 'failed';
   }
   logger.info(
-    `Near ${home.name ?? 'the house'}: ${next.stops.length} stop(s), ` +
+    `Near the house: ${next.stops.length} stop(s), ` +
       `${next.bikeStations.length} bike station(s) suggested`,
   );
   suggestions = next;

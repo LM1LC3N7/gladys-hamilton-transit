@@ -14,6 +14,8 @@ import {
   DEPARTURE_THRESHOLDS,
   LINE_EVENTS,
   SCENE_TRIGGERS,
+  timingOf,
+  TRACKING,
 } from '../src/scenes/triggers.js';
 import { LINES } from '../src/api/lines.js';
 import { NETWORK } from '../src/network.js';
@@ -351,6 +353,7 @@ test('every declared scene action has a handler, and vice versa', () => {
 // The triggers of the features this network has.
 const EXPECTED_TRIGGERS = [
   SCENE_TRIGGERS.DEPARTURE_APPROACHING,
+  SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING,
   ...(LINES.length > 0 ? [SCENE_TRIGGERS.LINE_STATUS_CHANGED] : []),
   ...(NETWORK.bike ? [SCENE_TRIGGERS.BIKE_STATION_CHANGED] : []),
 ];
@@ -371,9 +374,15 @@ test('the trigger options are the values the code sends', () => {
       .fields.find((field) => field.key === fieldKey)
       .options.map((option) => option.value);
 
+  for (const trigger of [
+    SCENE_TRIGGERS.DEPARTURE_APPROACHING,
+    SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING,
+  ]) {
+    assert.deepEqual(optionsOf(trigger, 'threshold'), DEPARTURE_THRESHOLDS.map(String));
+  }
   assert.deepEqual(
-    optionsOf(SCENE_TRIGGERS.DEPARTURE_APPROACHING, 'threshold'),
-    DEPARTURE_THRESHOLDS.map(String),
+    optionsOf(SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING, 'tracking'),
+    Object.values(TRACKING),
   );
   if (LINES.length > 0) {
     assert.deepEqual(
@@ -391,6 +400,50 @@ test('the trigger options are the values the code sends', () => {
       Object.values(BIKE_EVENTS),
     );
   }
+});
+
+test('the choice of the departures is on its own trigger, required, "live" first', () => {
+  const [first, chosen] = [
+    SCENE_TRIGGERS.DEPARTURE_APPROACHING,
+    SCENE_TRIGGERS.DEPARTURE_APPROACHING_TRACKING,
+  ].map((key) => manifest.scene_triggers.find((trigger) => trigger.key === key));
+  // Never on the first trigger: the scenes made before it hold no such field, and
+  // Gladys would match them with both kinds of event.
+  assert.deepEqual(
+    first.fields.map(({ key }) => key),
+    ['stop', 'threshold', 'route'],
+  );
+  assert.deepEqual(chosen.fields.slice(0, 3), first.fields);
+  const [, , , tracking] = chosen.fields;
+  // Left empty, a scene would match both kinds.
+  assert.deepEqual([tracking.key, tracking.required, tracking.default], ['tracking', true, 'live']);
+  assert.deepEqual(chosen.variables, first.variables);
+});
+
+test('the variables and outputs of a departure are the ones the code sends', () => {
+  const departure = { realtime: true };
+  for (const key of Object.keys(timingOf(departure, 'en'))) {
+    for (const trigger of manifest.scene_triggers.slice(0, 2)) {
+      assert.ok(
+        trigger.variables.some((variable) => variable.key === key),
+        `${trigger.key}.${key}`,
+      );
+    }
+  }
+  const action = manifest.scene_actions.find(({ key }) => key === 'get_next_departures');
+  assert.deepEqual(
+    action.outputs.map(({ key }) => key),
+    [
+      'route',
+      'minutes',
+      'realtime',
+      'timing',
+      'following_minutes',
+      'following_realtime',
+      'summary',
+      'count',
+    ],
+  );
 });
 
 test('every device field of a scene or a widget lists the integration devices', () => {
@@ -453,4 +506,13 @@ test('the catalog countries: Canada, which needs Gladys >= 5.3.0', () => {
     .slice(1)
     .map(Number);
   assert.ok(major > 5 || (major === 5 && minor >= 3), 'countries needs Gladys 5.3.0');
+});
+
+test('the documentation names the scene triggers as the editor shows them', async () => {
+  for (const language of ['en', 'fr']) {
+    const doc = await readFile(new URL(`../docs/${language}.md`, import.meta.url), 'utf8');
+    for (const { label } of manifest.scene_triggers) {
+      assert.ok(doc.includes(`**${label[language].replace("'", '’')}**`), label[language]);
+    }
+  }
 });

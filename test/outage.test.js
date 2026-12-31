@@ -274,7 +274,7 @@ test('a TripUpdates feed frozen for hours, or undated, is never shown as "in 5 m
         {
           tripUpdate: {
             trip: { tripId: 'T1', routeId: '5828' },
-            stopTimeUpdates: [{ stopId: '1943', departure: { time: now + 300 } }],
+            stopTimeUpdates: [{ stopId: '1943', departure: { time: now + 330 } }],
           },
         },
       ],
@@ -297,10 +297,13 @@ test('a TripUpdates feed frozen for hours, or undated, is never shown as "in 5 m
     clearRealtimeCache();
     const first = await poll(gladys, STOP_ID);
     assert.ok(first instanceof Error, label);
-    assert.match(first.userMessage.en, label === 'undated' ? /not dated/ : /frozen for \d+ min/);
+    assert.match(
+      first.userMessage.en,
+      label === 'undated' ? /not dated/ : /not been updated for \d+ min/,
+    );
     if (label === 'frozen') {
       assert.equal(gladys.published.length, published, 'nothing published from it');
-      assert.match(first.userMessage.fr, /figé depuis 360 min/);
+      assert.match(first.userMessage.fr, /plus mis à jour depuis 360 min/);
     }
     await poll(gladys, STOP_ID);
     await poll(gladys, STOP_ID);

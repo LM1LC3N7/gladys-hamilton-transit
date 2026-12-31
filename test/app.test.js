@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
-import { alertsFeed } from './helpers/fixtures.js';
+import { alertsFeed, stopTimesPayload } from './helpers/fixtures.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
 import { refreshCreatedDevices, stopRefreshLoop } from '../src/devices/refreshLoop.js';
 import { normalizeConfig } from '../src/config.js';
@@ -22,6 +22,8 @@ import { clearReadings } from '../src/devices/readings.js';
 import { clearOutages, setOutageListener } from '../src/devices/outage.js';
 import { clearSceneMemory } from '../src/scenes/triggers.js';
 import { clearRealtimeCache } from '../src/api/realtime.js';
+import { clearTransitousCache } from '../src/api/transitous.js';
+import { clearBoardMemory } from '../src/api/board.js';
 import { clearSuggestions } from '../src/devices/suggestions.js';
 import { NETWORK } from '../src/network.js';
 
@@ -123,6 +125,7 @@ function feeds() {
       ],
     }),
     [ALERTS]: alertsFeed([]),
+    '/v5/stoptimes': stopTimesPayload(Date.now(), [{ minutes: 5.5, tripId: 'T1' }]),
   });
 }
 
@@ -152,6 +155,8 @@ const pauses = () => {
 };
 
 beforeEach(() => {
+  clearTransitousCache();
+  clearBoardMemory();
   clearPollSchedule();
   clearStateCache();
   clearReadings();
@@ -275,7 +280,7 @@ test('the configuration saved again unchanged reads nothing out of its interval'
   await gladys.handlers.configUpdated(RAW_CONFIG);
   await until(() => gladys.published.length > 0, 'the first read published');
   const afterFirst = calls.length;
-  assert.equal(afterFirst, 1);
+  assert.equal(afterFirst, 2, 'the feed and the timetable of the stop');
   await gladys.handlers.configUpdated(RAW_CONFIG);
   await gladys.handlers.configUpdated({ ...RAW_CONFIG });
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -283,8 +288,41 @@ test('the configuration saved again unchanged reads nothing out of its interval'
   assert.equal(gladys.discovered.length, 3, 'still published, for the status line');
 
   // A real change reads again.
+  const published = gladys.published.length;
   await gladys.handlers.configUpdated({ ...RAW_CONFIG, max_departures: 2 });
-  await until(() => calls.length > afterFirst, 'the read after a change');
+  // To its end: the next test starts with no read under way.
+  await until(() => gladys.published.length > published, 'the read after a change');
+  assert.equal(calls.length, afterFirst + 1, 'the feed, the timetable is still good');
+});
+
+test('a new configuration compares no bus across the change', async () => {
+  const gladys = wiredGladys();
+  let seconds = 6 * 60 + 30;
+  const at = () => Math.floor(Date.now() / 1000);
+  stubFetch({
+    [TRIPS]: () =>
+      encodeFeed({
+        timestamp: at(),
+        entities: [
+          {
+            tripUpdate: {
+              trip: { tripId: 'T1', routeId: '5828' },
+              stopTimeUpdates: [{ stopId: '1943', departure: { time: at() + seconds } }],
+            },
+          },
+        ],
+      }),
+    [ALERTS]: alertsFeed([]),
+    '/v5/stoptimes': stopTimesPayload(Date.now(), [{ minutes: 5.5, tripId: 'T1' }]),
+  });
+  createApp({ gladys, logger: silent, pauses: pauses(), timers: manualTimers() });
+  for (const changed of [{}, { max_departures: 2 }, { max_departures: 1 }]) {
+    const published = gladys.published.length;
+    await gladys.handlers.configUpdated({ ...RAW_CONFIG, ...changed });
+    await until(() => gladys.published.length > published, 'the read after a change');
+    seconds -= 60;
+  }
+  assert.deepEqual(gladys.sceneEvents, []);
 });
 
 test('a renamed device is not read out of its interval; a created one is', async () => {
@@ -313,7 +351,8 @@ test('a refresh tick finding the previous one still running reads nothing', asyn
   const realFetch = globalThis.fetch;
   let sent = 0;
   let answer;
-  globalThis.fetch = () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/v5/stoptimes')) return new Response('{"stopTimes":[]}');
     sent += 1;
     return new Promise((resolve) => {
       answer = resolve;
@@ -333,4 +372,19 @@ test('a refresh tick finding the previous one still running reads nothing', asyn
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('the logs count the devices published, without the names of the stops', async () => {
+  const gladys = wiredGladys();
+  feeds();
+  const logged = [];
+  const keep = (...parts) => logged.push(parts.join(' '));
+  const logger = { info: keep, warn: keep, error: keep, debug: keep };
+  createApp({ gladys, logger, pauses: pauses(), timers: manualTimers() });
+  await gladys.handlers.events.connected();
+  await until(() => gladys.discovered.length > 0, 'the devices');
+  const names = gladys.discovered[0].map(({ name }) => name);
+  assert.ok(names.length > 0);
+  assert.ok(logged.includes(`Publishing ${names.length} device(s)`), logged.join('\n'));
+  for (const name of names) assert.ok(!logged.join('\n').includes(name), name);
 });

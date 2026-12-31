@@ -61,7 +61,7 @@
     table stands in, an hour later again. The ZIP itself stays bounded at
     24 MB in memory (`readBody`).
   - I3: a TripUpdates feed older than 10 minutes, or without a header
-    timestamp, fails the read (`FrozenFeedError`, its own message): the
+    timestamp, fails the read (`DeadFeedError`, its own message): the
     outage path after 3 reads or 5 minutes. A feed dated in the future is
     not refused (the clock of the host may be behind).
   - I4: the table a new version replaces stays as the previous one (in
@@ -99,12 +99,79 @@
   (decoded with the module's decoder, nothing captured kept); the suite uses
   synthetic feeds and archives only (`test/helpers/zip.js`).
 
+- **The timetable completes the feed** (2026-12-31, ported from gladys-mississauga-transit):
+  `src/api/board.js`. What the feed does not say: the planned time comes from the timetable, by trip_id
+  (`delay` is never set); the last stop a trip lists is its terminus only when the
+  timetable has no departure of that trip there; a renamed trip is paired by the time
+  it starts, so its scene starts once.
+- **Two triggers for one event**, not a new field on the first one: Gladys only
+  compares the fields a scene holds, so a scene made before `tracking` would have
+  matched both kinds of event, run twice per bus, and for scheduled ones
+  (CLAUDE.md, "The scenes").
+- **"Read the next departures" may now give a scheduled departure**, in the scenes made
+  before too: it is the next bus. Those that want a tracked one test the output
+  "Tracked live (yes/no)". The same for scenes on the minutes of a stop device.
+- **Age of the feed at night**: not measured yet. If the HSR freezes its feed when few buses run,
+  raise `NETWORK.realtime.deadFeedSeconds` (10 minutes by default).
+- **`start_date`** of the trips of after midnight: not seen here yet (the day of service at
+  MiWay and Guelph). The calendar day is handled too.
+- **The stop Transitous refused the least goes first at the end of a pause**
+  (`letsOthersGo`, src/api/transitous.js): after a failure of Transitous of 20 minutes or
+  more, a stop refused for good, first in the list, took the end of every pause and left
+  the others without a timetable. Simulated over 36 hours with 1 to 3 such stops, failures
+  of 20 to 240 minutes: 0 minutes lost.
+- **A trip sent in two updates, minutes apart**, keeps its planned time and direction on
+  both (`pairCalls`, src/api/board.js), and is remembered until the later one has gone by.
+- **A stop listed twice in a row in one update** (arrival, then departure, of a stop where
+  the bus waits, every timing point at Guelph) is one passage,
+  at the time the bus leaves (`readTripUpdate`, src/api/gtfsRealtime.js).
+- **Direction not compared** when pairing: five of the seven networks read on
+  2026-12-30 number it their own way in the feed.
+
+- **One trip, one trip_id**: Transitous and the feed name the trips alike (2026-12-30: 79 of
+  79 at 7 stops, same day, same start), so the pairing by start time or by the nearest
+  bus is only used around a service change.
+- **`UNKNOWN_ROUTES_MESSAGE` gone**: `ROUTES_MISSING` (src/api/board.js) says the same,
+  and also when some departures only have no known route: "(incomplete list)".
+
+## Known limits
+
+- A restart loses what the scenes were sent and which bus has gone by: a mark may fire
+  again, and a bus gone early may come back as "~" until its scheduled time.
+- A day without any service at all would read "unknown", not "no
+  departure": it cannot be told from a timetable not renewed.
+- A bus over 30 minutes late when the integration starts has no planned time (the first
+  read of the timetable starts 30 minutes back).
+- A loop of less than 20 minutes back at its first stop: its arrival is taken for its
+  departure when the feed does not list the first one any more.
+- A route filter at a stop with more than 400 departures in the next 999 minutes: a
+  first departure after them reads "no departure". The busiest stops have about 1,100
+  a day (400 departures are 8 hours).
+- A loop when the timetable does not answer: the scene starts for the first passage only
+  (nothing tells the second one from a late first one).
+- After a long failure of Transitous (10 hours), its pause may last up to 6 hours more
+  (after a restart during a failure of an hour, up to an hour and a quarter more):
+  the stops show the tracked buses only, "(incomplete list)".
+- A feed that dates the trips of after midnight by the calendar, without a start time: a
+  cancellation of the night after, sent a day ahead, would hide the bus of tonight.
+- A trip neither named, nor dated by its start, nor by a delay is paired with the
+  nearest scheduled one of its route within 10 minutes. Not seen here.
+- The timetable has seconds (80 % of the times), Transitous gives whole minutes: a "~"
+  may go off the list up to a minute early.
+- Three stops (2318-1312, 2395-3250, 2549-356086) have another stop_id in the GTFS of
+  2026-12 ("1312_merged_2244237"), the feed keeps the old one: Transitous answers 404,
+  they show the tracked buses only, "(incomplete list)".
+- 16 stops of the feed are not in the shipped table (2026-12-30): `npm run update-stops`
+  before the next release, keeping the stop_ids of the three above.
+
 ## Open questions for Louis
 
 - None blocking.
 
 ## Next
 
+- Mutants: 336 in `scripts/mutants.json`, with those of the pilot; those of the changed
+  files (307) run and killed on 2026-12-31.
 - Verified 2026-12-09: `gi install` RUNNING 30 s later, the live archive read
   (41 routes, 14,245 trips, /data/route-table.json 144 KB). Not verified: a full day of polling against the live feeds; the
   behaviour across the next HSR service change (2026-12-26 expected): check
@@ -117,5 +184,3 @@
 ## Next patch
 
 Review r2 minors: bound the CSV header column count, refuse an archive without trip_id/route_id columns, test the 24 MB bound by failure not timeout, document the partial board of a filtered stop.
-
-Flaky test (found by the Barrie review, lot 31): `test/outage.test.js:266-290` uses `now + 300`, which fails when the clock crosses a second boundary; use `now + 330` as in gladys-barrie-transit.

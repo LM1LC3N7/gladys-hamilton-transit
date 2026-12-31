@@ -4,7 +4,8 @@ External integration for [Gladys Assistant](https://gladysassistant.com) that
 brings the Hamilton Street Railway (HSR, Hamilton, Ontario) into your smart
 home:
 
-- **next HSR bus departures in real time** for every stop;
+- **next HSR bus departures in real time** for every stop, completed with the
+  timetable for the buses the HSR does not announce yet;
 - **status of the B-Line Express (10) and A-Line Express (20)**, from the HSR
   service alerts.
 
@@ -25,13 +26,13 @@ User documentation: [français](docs/fr.md) · [English](docs/en.md).
 
 ## What you get in Gladys
 
-| Kind                  | Content                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| Devices               | one per stop (minutes to wait, route, summary), one for the express lines (status + message each) |
-| Dashboard widgets     | departures board, express line status                                                             |
-| Scene triggers        | departure approaching (1–15 min), line disrupted / restored / notice                              |
-| Scene actions         | read the next departures of a stop, read the status of a line                                     |
-| Configuration buttons | find a stop by name or number                                                                     |
+| Kind                  | Content                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| Devices               | one per stop (minutes to wait, route, summary), one for the express lines (status + message each)    |
+| Dashboard widgets     | departures board, express line status                                                                |
+| Scene triggers        | departure approaching (1–15 min), tracked live or also scheduled, line disrupted / restored / notice |
+| Scene actions         | read the next departures of a stop, read the status of a line                                        |
+| Configuration buttons | find a stop by name or number                                                                        |
 
 Requires Gladys **5.3.0** or later.
 
@@ -55,11 +56,19 @@ Requires Gladys **5.3.0** or later.
 - **Departures**: the HSR GTFS-Realtime TripUpdates
   (`opendata.hamilton.ca/GTFS-RT/GTFS_TripUpdates.pb`, open, no key, rebuilt
   every 60 s), read once a minute for every watched stop at once, never under
-  54 s.
+  54 s. It only holds the trips under way or about to start
+  (about 10 to 20 minutes before).
+- **The timetable** completes them (`src/api/board.js`), marked "~": one bus is one
+  departure, paired by trip_id. It comes from
+  [Transitous](https://transitous.org/sources/), one request per watched stop every
+  half hour (48 a day; up to four times that for a rare route filtered at a busy
+  terminal). Not answering, or not covering today: the list is said incomplete, and
+  an empty one unknown, never "no departure". 999 means no departure, neither
+  tracked nor scheduled, in the next 999 minutes.
 - **Line status**: the HSR GTFS-Realtime service alerts
   (`GTFS_ServiceAlerts.pb`), every 2 minutes. An alert naming a route no table
   knows makes the lines it does not mark `unknown`, never `normal`.
-- **Directions and stop descriptions**: [Transitous](https://transitous.org/sources/).
+- **Directions and stop descriptions**: the same timetable, kept for a day.
 - **Politeness**: a User-Agent naming the integration, one read of each feed
   per interval whatever the number of stops, bodies bounded (8 MB, 24 MB for
   the archive, whose files are inflated as a stream: 8 MB and 100,000 rows
@@ -114,9 +123,10 @@ architecture and the conventions.
   attribution statement above is required; no endorsement implied; names,
   crests and logos excluded; provided "as is"). The statement also closes the
   status line of the integration.
-- Directions and stop descriptions: [Transitous](https://transitous.org/sources/)
-  (free community service; the integration sends a User-Agent naming it and
-  caches every description for a day).
+- Timetable, directions and stop descriptions:
+  [Transitous](https://transitous.org/sources/) (free community service; the
+  integration sends a User-Agent naming it, keeps a timetable half an hour and a
+  description a day).
 - Code: Apache License 2.0. Parts of `src/devices/` are adapted from
   [prohand/gladys-transport-commun-lyonnais](https://github.com/prohand/gladys-transport-commun-lyonnais)
   (Apache-2.0), see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

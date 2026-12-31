@@ -37,23 +37,19 @@ import {
 import { routeLabel } from '../src/api/stops.js';
 import { parseAlerts } from '../src/api/lines.js';
 import { decodeAlerts } from '../src/api/gtfsRealtime.js';
-import {
-  clearRealtimeCache,
-  departuresFromFeed,
-  fetchDepartures,
-  RealtimeApiError,
-  UNKNOWN_ROUTES_MESSAGE,
-} from '../src/api/realtime.js';
+import { boardOf, fetchBoard, ROUTES_MISSING } from '../src/api/board.js';
+import { clearRealtimeCache, RealtimeApiError } from '../src/api/realtime.js';
 import { normalizeConfig } from '../src/config.js';
 import { encodeFeed } from './helpers/gtfsRealtimeEncoder.js';
 import { zipEntries, ZipError } from '../src/api/gtfsZip.js';
 import { clearPauses } from '../src/api/http.js';
 import { NETWORK } from '../src/network.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
-import { alertsFeed } from './helpers/fixtures.js';
+import { alertsFeed, stopTimesPayload } from './helpers/fixtures.js';
 import { gtfsArchive, makeZip } from './helpers/zip.js';
 
 const ARCHIVE = new URL(NETWORK.gtfs.url).pathname;
+const TIMETABLE = '/v5/stoptimes';
 const TRIPS = new URL(NETWORK.realtime.tripUpdatesUrl).pathname;
 const silentWarn = console.warn;
 
@@ -306,11 +302,27 @@ test('stopped: nothing is asked any more, and the stop never waits without end',
   assert.equal(calls.length, 0);
 });
 
+/** The departures of a feed alone, no timetable read. */
+const departuresOf = ({ stopTimes }, stop, now) =>
+  boardOf(
+    {
+      stopTimes: stopTimes.map((stopTime) => ({
+        tripScheduleRelationship: 0,
+        scheduleRelationship: 0,
+        ...stopTime,
+      })),
+      runs: [],
+    },
+    { departures: [], until: -Infinity },
+    stop,
+    now,
+  ).departures;
+
 test('a trip without its route_id gets it from the table; the label is the one of the day', async () => {
   stubFetch({ [ARCHIVE]: ok() });
   await startRouteTable();
   const now = 1_800_000_000;
-  const board = departuresFromFeed(
+  const board = departuresOf(
     {
       stopTimes: [
         { stopId: '1943', tripId: 'T-10', departure: { time: now + 120 } },
@@ -404,8 +416,8 @@ test('I1: a route_id unknown to the departures or the alerts asks the archive, o
   assert.equal(calls.length, 1);
   advance(ROUTE_TABLE_RETRY_MS);
   const now = 1_800_000_000;
-  // Through departuresFromFeed, not by hand.
-  departuresFromFeed(
+  // Through the board, not by hand.
+  departuresOf(
     { stopTimes: [{ stopId: '1943', tripId: 'X', routeId: '777', departure: { time: now + 60 } }] },
     { id: '2741', routes: [] },
     now,
@@ -581,7 +593,7 @@ test('I4: the new archive before the feeds switch: the previous table names the 
   assert.equal(runtimeRouteLabel('424210'), '10');
   const now = 1_800_000_000;
   const board = (routes) =>
-    departuresFromFeed(
+    departuresOf(
       {
         stopTimes: [
           // The feed still on the old ids, one trip without its route_id.
@@ -628,8 +640,11 @@ test('I4: the feeds switch before the archive: a filtered stop is unknown, never
   const now = Math.floor(nowMs / 1000);
   const config = normalizeConfig({ stops: '2741@10, 2741' });
   const [filtered, all] = config.watched.stops;
+  // The timetable answers, with a bus of the other route later.
+  const timetable = stopTimesPayload(nowMs, [{ minutes: 40, tripId: 'later' }]);
   stubFetch({
     [ARCHIVE]: ok(),
+    [TIMETABLE]: timetable,
     [TRIPS]: tripsFeed(now, [
       ['N-10', '424210', 5],
       ['N-1', undefined, 8],
@@ -637,24 +652,26 @@ test('I4: the feeds switch before the archive: a filtered stop is unknown, never
   });
   await startRouteTable();
   clearRealtimeCache();
-  await assert.rejects(fetchDepartures(config, filtered, { now: nowMs }), (err) => {
+  await assert.rejects(fetchBoard(config, filtered, { now: nowMs }), (err) => {
     assert.ok(err instanceof RealtimeApiError);
-    assert.deepEqual(err.userMessage, UNKNOWN_ROUTES_MESSAGE);
+    assert.deepEqual(err.userMessage, ROUTES_MISSING.nothing);
     return true;
   });
   // The stop without a filter shows the buses, without their number.
-  const unfiltered = await fetchDepartures(config, all, { now: nowMs });
+  const unfiltered = await fetchBoard(config, all, { now: nowMs });
   assert.deepEqual(
-    unfiltered.map((departure) => [departure.route, departure.minutes]),
+    unfiltered.departures.map((departure) => [departure.route, departure.minutes]),
     [
       ['', 5],
       ['', 8],
+      ['1', 40],
     ],
   );
   // A departure of a known route at the filtered stop is published as it is.
   restoreFetch();
   stubFetch({
     [ARCHIVE]: ok(),
+    [TIMETABLE]: timetable,
     [TRIPS]: tripsFeed(now, [
       ['T-10', '9002', 3],
       ['N-10', '424210', 5],
@@ -662,20 +679,21 @@ test('I4: the feeds switch before the archive: a filtered stop is unknown, never
   });
   clearRealtimeCache();
   assert.deepEqual(
-    (await fetchDepartures(config, filtered, { now: nowMs })).map((d) => d.route),
+    (await fetchBoard(config, filtered, { now: nowMs })).departures.map((d) => d.route),
     ['10'],
   );
   // No departure at all at the filtered stop is "no departure".
   restoreFetch();
-  stubFetch({ [ARCHIVE]: ok(), [TRIPS]: tripsFeed(now, []) });
+  stubFetch({ [ARCHIVE]: ok(), [TIMETABLE]: timetable, [TRIPS]: tripsFeed(now, []) });
   clearRealtimeCache();
-  assert.deepEqual(await fetchDepartures(config, filtered, { now: nowMs }), []);
+  assert.deepEqual((await fetchBoard(config, filtered, { now: nowMs })).departures, []);
 
   // The new archive read (an hour after the last try): the 10 is back.
   restoreFetch();
   advance(ROUTE_TABLE_RETRY_MS);
   stubFetch({
     [ARCHIVE]: ok(spring(), { etag: '"v2"' }),
+    [TIMETABLE]: timetable,
     [TRIPS]: tripsFeed(now, [
       ['N-10', '424210', 5],
       ['N-1', undefined, 8],
@@ -684,7 +702,10 @@ test('I4: the feeds switch before the archive: a filtered stop is unknown, never
   clearRealtimeCache();
   await refreshRouteTable({ soon: true });
   assert.deepEqual(
-    (await fetchDepartures(config, filtered, { now: nowMs })).map((d) => [d.route, d.minutes]),
+    (await fetchBoard(config, filtered, { now: nowMs })).departures.map((d) => [
+      d.route,
+      d.minutes,
+    ]),
     [['10', 5]],
   );
 });

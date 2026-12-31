@@ -56,6 +56,7 @@ function stopTimeUpdate(update) {
 function tripDescriptor(trip) {
   return [
     ...stringField(1, trip.tripId),
+    ...stringField(2, trip.startTime),
     ...stringField(3, trip.startDate),
     ...varintField(4, trip.scheduleRelationship),
     ...stringField(5, trip.routeId),
@@ -68,12 +69,36 @@ function tripDescriptor(trip) {
   ];
 }
 
+// TripProperties (TripUpdate.trip_properties = 6): trip_id = 1,
+// start_date = 2, shape_id = 4, trip_headsign = 5, trip_short_name = 6.
+function tripProperties(properties) {
+  if (!properties) return [];
+  return bytesField(6, [
+    ...stringField(1, properties.tripId),
+    ...stringField(2, properties.startDate),
+    ...stringField(4, properties.shapeId),
+    ...stringField(5, properties.tripHeadsign),
+    ...stringField(6, properties.tripShortName),
+  ]);
+}
+
+/** Where the trips of the tests end: no watched stop. */
+const TERMINUS = { stopId: 'terminus' };
+
+/**
+ * A trip goes on after the stops a test lists, as in the real feed (which lists
+ * every stop ahead): nobody boards at the last one. `endsHere` leaves that out.
+ */
 function tripUpdate(update, { tripLast = false } = {}) {
   const trip = bytesField(1, tripDescriptor(update.trip ?? {}));
-  const stops = (update.stopTimeUpdates ?? []).flatMap((stu) => bytesField(2, stopTimeUpdate(stu)));
-  // `tripLast` puts the trip descriptor after the stop time updates: protobuf
-  // does not order fields, and the decoder must not assume it does.
-  return tripLast ? [...stops, ...trip] : [...trip, ...stops];
+  const listed = update.stopTimeUpdates ?? [];
+  const all = listed.length > 0 && !update.endsHere ? [...listed, TERMINUS] : listed;
+  const stops = all.flatMap((stu) => bytesField(2, stopTimeUpdate(stu)));
+  const properties = tripProperties(update.tripProperties);
+  // `tripLast` puts the trip descriptor (and its properties) after the stop
+  // time updates: protobuf does not order fields, and the decoder must not
+  // assume it does.
+  return tripLast ? [...stops, ...properties, ...trip] : [...trip, ...stops, ...properties];
 }
 
 function translatedString(texts) {
@@ -124,8 +149,8 @@ function entity(value) {
  * @param {{ timestamp?: number, entities?: object[] }} feed
  * @returns {Uint8Array}
  */
-export function encodeFeed({ timestamp, entities = [] } = {}) {
-  const header = [...stringField(1, '2.0'), ...varintField(3, timestamp)];
+export function encodeFeed({ timestamp, entities = [], version = '2.0' } = {}) {
+  const header = [...stringField(1, version), ...varintField(3, timestamp)];
   return Uint8Array.from([
     ...bytesField(1, header),
     ...entities.flatMap((value) => bytesField(2, entity(value))),

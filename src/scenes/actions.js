@@ -8,21 +8,28 @@
 // last poll (up to an interval old) would answer a question nobody asked.
 //
 // Throwing fails this action only: the scene logs it and continues. An empty
-// board is not a failure, it is an answer (count = 0).
+// board is not a failure, it is an answer (count = 0), unless the list may miss
+// departures: then it is not known, and the action fails.
 // -----------------------------------------------------------------------------
 
 import { findSelectedBlueprint, linesBlueprint } from '../devices/index.js';
 import { DEVICE_TYPE as STOP_TYPE, formatSummary } from '../devices/stop.js';
 import { STATUS_LABELS } from '../devices/lineStatus.js';
 import { recordReading } from '../devices/readings.js';
-import { normalizeRoute } from '../api/stops.js';
+import { ROUTES_MISSING } from '../api/board.js';
+import { normalizeRoute, shownRoute } from '../api/stops.js';
 import { NETWORK } from '../network.js';
+import { timingOf } from './triggers.js';
 
 /** Keys of the `scene_actions` declared in the manifest. Never rename one. */
 export const SCENE_ACTION_KEYS = {
   GET_NEXT_DEPARTURES: 'get_next_departures',
   GET_LINE_STATUS: 'get_line_status',
 };
+
+/** The credit an open data licence asks for next to the data (`NETWORK.attributionShort`). */
+const creditOf = (language) =>
+  NETWORK.attributionShort ? { attribution: NETWORK.attributionShort[language] } : {};
 
 /** Turn a DeviceSelectionError into a plain error the scene log can show. */
 function rethrowReadable(err) {
@@ -40,19 +47,30 @@ const RAW_SCENE_ACTIONS = {
     } catch (err) {
       rethrowReadable(err);
     }
-    const all = await blueprint.read(config);
-    recordReading(blueprint.key, all);
+    const board = await blueprint.read(config);
+    recordReading(blueprint.key, board);
     const route = normalizeRoute(fields.route);
     const departures = route
-      ? all.filter((departure) => normalizeRoute(departure.route) === route)
-      : all;
+      ? board.departures.filter((departure) => normalizeRoute(departure.route) === route)
+      : board.departures;
+    // The route asked for may be one nobody names yet.
+    const unnamed = route !== '' && board.departures.some((departure) => !departure.route);
+    const incomplete = board.incomplete ?? (unnamed ? ROUTES_MISSING.partial : null);
+    if (departures.length === 0 && incomplete) throw new Error(incomplete.en);
     const [next, following] = departures;
     return {
-      route: next?.route ?? '',
+      route: next ? shownRoute(next) : '',
       minutes: next?.minutes ?? null,
+      ...timingOf(next, config.language),
       following_minutes: following?.minutes ?? null,
-      summary: formatSummary(departures.slice(0, config.max_departures), config.language),
+      following_realtime: following?.realtime ?? null,
+      summary: formatSummary(
+        departures.slice(0, config.max_departures),
+        config.language,
+        incomplete,
+      ),
       count: departures.length,
+      ...creditOf(config.language),
     };
   },
 
@@ -75,6 +93,7 @@ const RAW_SCENE_ACTIONS = {
       status_label: STATUS_LABELS[line.status][config.language],
       message: line.message,
       normal: line.status === 'normal',
+      ...creditOf(config.language),
     };
   },
 };

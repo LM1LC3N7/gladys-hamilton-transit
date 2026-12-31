@@ -10,6 +10,49 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Security
+
+- `ws` 8.23.4 in the lock (GHSA-rx28-c24h-x234, memory exhaustion through retained buffers;
+  dependency of the integration SDK).
+
+### Added
+
+- The timetable (Transitous) completes the real time: the buses the HSR does not
+  announce yet are listed too, marked "~". A stop no longer says "no departure" (999)
+  when a bus is due in twenty minutes: 999 now means no departure, neither tracked nor
+  scheduled. Each stop asks Transitous once every half hour.
+- Scene trigger "Departure approaching (choice)": the choice of the departures that
+  count, tracked live only or also scheduled. The scenes made with "Departure
+  approaching" keep working unchanged, for the buses tracked live.
+- Scene variables "Tracked live (yes/no)" and "Tracked or scheduled", for both
+  triggers and for "Read the next departures", which also gets "Following one tracked
+  live".
+
+### Changed
+
+- "Read the next departures", the widget and the devices give a scheduled departure
+  when no tracked bus comes before it. The action fails when the list may miss the
+  route asked for, instead of answering "0 departure".
+- "Departure approaching" starts once per passage of a bus and number of minutes, even
+  when the estimate swings (a loop that comes back starts it again); never for a bus
+  already gone. An event Gladys refuses is sent once more.
+
+### Fixed
+
+- "No departure" (999) at one stop in seven where a bus was due within the hour.
+- A bus ending its trip at the stop was listed as a departure.
+- A timetable that does not answer or does not cover today is said: "(incomplete
+  list)", or "departures unknown".
+- A stop the timetable service refuses each time no longer deprives the others of their
+  timetable.
+- A bus waiting at a stop, its arrival and its departure listed apart, is shown at the
+  time it leaves.
+- The logs hold neither the name of the house nor those of the stops.
+- Requests failing together no longer double the pause of a source each time (up to 6
+  hours).
+- A feed withdrawn, moved or refused is said as such, and read again after 5 minutes to
+  an hour.
+
 ## [0.1.2] - 2026-12-10
 
 ### Fixed

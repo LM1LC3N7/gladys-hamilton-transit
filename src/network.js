@@ -9,6 +9,8 @@
 // file, their gtfs/ folder and their texts, not by their logic.
 // -----------------------------------------------------------------------------
 
+import { noteRouteId, routeOfTrip, runtimeRouteLabel } from './api/routeTable.js';
+
 /** The City of Hamilton open data server: open GTFS and GTFS-Realtime, no key. */
 const OPEN_DATA = 'https://opendata.hamilton.ca';
 
@@ -95,6 +97,21 @@ export const NETWORK = {
   transitousPrefix: 'ca-on-Hamilton-Street-Railway_',
 
   /**
+   * A stop served every day, all day long: when it has no departure either, the
+   * timetable does not cover today (src/api/transitous.js `timetableCovers`).
+   * John at Jackson: 663 to 1,161 departures a day in the GTFS of September 2026
+   * to April 2027, never 8 hours without one (Christmas night).
+   */
+  timetableLandmark: '1092',
+
+  /**
+   * The HSR renumbers its route_ids at every service change: the route table of
+   * the day (src/api/routeTable.js) comes before the one shipped in gtfs/.
+   * @param {string} routeId
+   */
+  routeLabel: (routeId) => runtimeRouteLabel(routeId),
+
+  /**
    * The HSR real time, open: no key, no account. The GTFS-Realtime
    * TripUpdates cover every route with the stop_ids and trip_ids of the
    * static GTFS (some trips without their route_id: the route table gives
@@ -106,6 +123,24 @@ export const NETWORK = {
     portal: 'https://open.hamilton.ca',
     tripUpdatesUrl: `${OPEN_DATA}/GTFS-RT/GTFS_TripUpdates.pb`,
     alertsUrl: `${OPEN_DATA}/GTFS-RT/GTFS_ServiceAlerts.pb`,
+    /**
+     * The TripUpdates are never read again sooner. The HSR rebuilds them every 60 s
+     * (Last-Modified 11:22:26 then 11:23:26 on 2026-12-09), less the tenth of
+     * tolerance of the poll schedule: at the 60 s minimum interval, one read per
+     * rebuild, never two, and never a tick late.
+     */
+    rebuildMs: 54_000,
+    /**
+     * The route_id of a departure. Some HSR trips come without theirs: the route
+     * table of the day knows the route of every trip_id. A route_id no table knows
+     * makes it look for a new service.
+     * @param {{ routeId?: string, tripId?: string }} stopTime
+     */
+    routeId: ({ routeId, tripId }) => {
+      const id = routeId ?? routeOfTrip(tripId) ?? undefined;
+      noteRouteId(id);
+      return id;
+    },
     /**
      * The request of one feed: nothing to add.
      * @param {string} url

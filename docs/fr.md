@@ -52,7 +52,8 @@ liste des appareils de Gladys. Vous pouvez les renommer librement dans Gladys.
 Le widget **Lignes express HSR** s’ajoute de la même façon.
 
 Les passages suivis en temps réel sont en vert. Les horaires prévus portent un
-**~** et sont en gris : « ~12 min » veut dire « prévu dans 12 minutes ».
+**~** et sont en gris : « ~12 min » veut dire « prévu dans 12 minutes ». Quand il
+manque quelque chose à la liste, la carte le dit sous les passages.
 
 ## D’où viennent les passages
 
@@ -71,9 +72,26 @@ Les passages suivis en temps réel sont en vert. Les horaires prévus portent un
   10 minutes de fonctionnement). Lors d’un changement de service, la table
   précédente est gardée aussi : les anciens numéros restent lus jusqu’à la
   version suivante.
-- **Directions et descriptions d’arrêts** : Transitous, un service
-  communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
-  redémarrage de l’intégration redemande).
+- **Bus pas encore annoncés** : La HSR n’annonce un bus que 10 à 20 minutes avant
+  son départ du premier arrêt. Les autres viennent des **horaires** de l’arrêt (en
+  gris, avec un **~**). Un bus n’apparaît qu’une fois : dès qu’il est suivi, sa
+  prévision remplace l’heure prévue. Un bus en retard à son premier arrêt quitte
+  la liste 30 secondes après son heure prévue, et revient quand la HSR le suit. Une
+  course annulée, un bus déjà passé en avance et un bus qui finit sa course à
+  votre arrêt ne sont pas affichés.
+- **Les horaires, les directions et les descriptions des arrêts** viennent de
+  Transitous, un service communautaire gratuit. Chacun de vos arrêts l’interroge
+  une fois par demi-heure (48 requêtes par jour) ; un arrêt filtré sur une ligne
+  dans un grand terminus, jusqu’à trois fois de plus, pour trouver une ligne rare.
+  Les arrêts suggérés et ceux que vous cherchez le sont environ une fois par jour.
+  Un redémarrage de l’intégration le réinterroge.
+- **Si les horaires ne répondent pas**, ou ne couvrent pas ce jour, les bus suivis
+  restent affichés, avec « (liste incomplète) » dans le résumé. Si aucun bus suivi
+  n’arrive non plus, l’arrêt dit que les passages sont inconnus, jamais « aucun
+  passage » à tort. Les horaires sont redemandés quelques minutes plus tard, puis de
+  moins en moins souvent tant que la panne dure (toutes les 6 heures au plus long). Un arrêt
+  refusé alors que les autres ont leur réponse est redemandé après 5 minutes, puis 10,
+  20 et 30.
 - **État des lignes express** : les alertes de service HSR, lues toutes les
   2 minutes.
 
@@ -137,11 +155,13 @@ Les lignes s’écrivent comme sur les panneaux, sans leurs zéros : `1`, `10`,
 
 **Arrêt :**
 
-- **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
-  qu’aucun passage n’arrive, ou pas de données pour l’instant (le résumé le
-  dit alors).
+- **Prochain passage**, **Passage 2**… : les minutes d’attente, pour un bus suivi
+  ou, à défaut, prévu. 999 veut dire aucun passage dans les 16 prochaines heures,
+  ni en direct ni à l’horaire, ou pas de données pour l’instant (le résumé dit
+  lequel des deux).
 - **Ligne du prochain passage**… : la ligne (« 1 », « 10 »).
-- **Prochains passages** : un résumé, ex. `1 3 min · 10 11 min`.
+- **Prochains passages** : un résumé, ex. `1 3 min · 10 ~25 min` (« ~ » : prévu,
+  non suivi).
 
 **Lignes express :** pour la B-Line Express (10) et l’A-Line Express (20), un
 **état** (`Normal`, `Perturbé`, `Avis` ou `Inconnu`) et le **message** de
@@ -157,33 +177,59 @@ service) : elle n’est alors jamais affichée `Normal`.
 
 **Déclencheurs :**
 
-- **Passage imminent** : un passage passe sous 1, 2, 3, 5, 10 ou 15 minutes.
-  Exemple : « quand le 10 est à 5 minutes, allumer l’entrée ».
-- **État de ligne changé** : une ligne est perturbée, revient à la normale ou
+- **Passage imminent** : un bus **suivi en direct** descend sous 1, 2, 3, 5, 10 ou
+  15 minutes. Exemple : « quand le 10 est à 5 minutes, allumer l’entrée ». Vos
+  scènes existantes continuent de fonctionner, sans rien changer.
+- **Passage imminent (au choix)** : le même, avec un choix de plus, **Passages
+  pris en compte**. « Suivis en direct seulement », le réglage de départ, est le
+  déclencheur ci-dessus. « Aussi les passages prévus, non suivis » compte aussi les
+  heures marquées **~** : la scène peut alors partir pour un bus qui passera bien
+  plus tard, ou déjà passé en avance.
+- Pour les deux :
+  - À chaque passage, un bus ne lance qu’une fois la scène pour un même nombre de
+    minutes, même si son heure oscille, ou s’il est d’abord prévu puis suivi (redémarrer
+    l’intégration l’oublie). Si Gladys refuse l’événement, il est renvoyé une seule
+    fois, à la lecture suivante, s’il est encore vrai.
+  - Un bus déjà sous ce nombre de minutes quand il arrive dans la liste ne lance
+    pas la scène, ni un bus déjà parti.
+  - Quand la HSR cesse de suivre un bus en approche, son heure prévue compte de
+    nouveau pour « Aussi les passages prévus, non suivis », si le bus en était à
+    2 minutes au plus.
+  - **Ligne** : écrivez-la exactement comme sur le tableau, majuscules comprises
+    (`10`, `X IND`). « x ind » ne lance jamais la scène.
+  - La scène reçoit l’arrêt, la ligne, les minutes, **Suivi en direct** (oui/non) et
+    **Suivi ou prévu** (en toutes lettres).
+- **État d’une ligne modifié** : une ligne est perturbée, revient à la normale ou
   reçoit un avis. Exemple : « si la B-Line est perturbée, m’envoyer un
   message ».
 
 **Actions :**
 
 - **Lire les prochains passages** : ex. un message chaque matin « Votre 10
-  passe dans {{minutes}} minutes ».
+  passe dans {{minutes}} minutes ({{timing}}) ». Elle donne le premier passage même
+  quand il est seulement prévu : **Suivi en direct** et **Suivi ou prévu** le disent,
+  **Suivant suivi en direct** le dit pour le suivant. L’action échoue, plutôt que de
+  répondre « 0 passage », quand la ligne demandée peut manquer à la liste.
 - **Lire l’état d’une ligne** : renvoie l’état, le message HSR et `normal`
   (vrai ou faux).
 
 ## En cas de problème
 
-| Message ou symptôme                                              | Quoi faire                                                                                                            |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| « placez l’adresse de votre maison »                             | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration de l’intégration. |
-| « Gladys n’a pas partagé la position de votre maison »           | Réinstallez l’intégration et acceptez l’accès à la position, ou tapez des numéros d’arrêt.                            |
-| Rien dans l’onglet Découverte                                    | Lisez le message de la page de configuration : il dit ce qui manque.                                                  |
-| « Le numéro d’arrêt … est donné à … arrêts différents »          | Écrivez celui que vous voulez, comme le message le liste, ex. `2186-2772`.                                            |
-| « L’arrêt … n’est pas dans la liste des arrêts HSR »             | Vérifiez le numéro sur le panneau. Un arrêt tout neuf arrive avec la version suivante de l’intégration.               |
-| « HSR a mal répondu ces derniers temps : prochain essai dans … » | Rien à faire : l’intégration réessaie d’elle-même à ce moment ; les appareils affichent 999 / `Inconnu`.              |
-| Un arrêt reste à 999                                             | Aucun passage à venir (la nuit), ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                  |
-| Un passage sans son numéro de ligne                              | Juste après un changement de service HSR : les numéros de ligne reviennent dans l’heure.                              |
-| « Le flux temps réel HSR est figé depuis … »                     | Le serveur HSR sert un ancien fichier : rien à faire, le tableau revient quand il bouge à nouveau.                    |
-| « Numéros de ligne HSR pas encore connus »                       | Juste après un changement de service, sur un arrêt filtré par ligne : retour dans l’heure.                            |
+| Message ou symptôme                                                          | Quoi faire                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| « placez l’adresse de votre maison »                                         | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration de l’intégration.                                                                                                      |
+| « Gladys n’a pas partagé la position de votre maison »                       | Réinstallez l’intégration et acceptez l’accès à la position, ou tapez des numéros d’arrêt.                                                                                                                                 |
+| Rien dans l’onglet Découverte                                                | Lisez le message de la page de configuration : il dit ce qui manque.                                                                                                                                                       |
+| « Le numéro d’arrêt … est donné à … arrêts différents »                      | Écrivez celui que vous voulez, comme le message le liste, ex. `2186-2772`.                                                                                                                                                 |
+| « L’arrêt … n’est pas dans la liste des arrêts HSR »                         | Vérifiez le numéro sur le panneau. Un arrêt tout neuf arrive avec la version suivante de l’intégration.                                                                                                                    |
+| « HSR a mal répondu ces derniers temps : prochain essai dans … »             | Rien à faire : l’intégration réessaie d’elle-même à ce moment ; les appareils affichent 999 / `Inconnu`.                                                                                                                   |
+| Un arrêt reste à 999                                                         | Aucun passage dans les 16 prochaines heures, ou un filtre de lignes qui ne correspond à aucune ligne de l’arrêt.                                                                                                           |
+| Un passage sans son numéro de ligne                                          | Juste après un changement de service HSR : les numéros de ligne reviennent dans l’heure.                                                                                                                                   |
+| « (liste incomplète) », « Le service d’horaires (Transitous) ne répond pas » | Rien à faire : les bus suivis restent affichés. Les horaires sont redemandés, de moins en moins souvent tant que la panne dure (toutes les 6 heures au plus long).                                                         |
+| « … n’est plus mis à jour depuis … min »                                     | Le flux de la HSR s’est arrêté : rien à faire, les appareils reviennent avec lui.                                                                                                                                          |
+| « Le flux de données ouvertes de HSR a disparu », « … refuse le flux »       | La Ville a déplacé, retiré ou restreint son flux : suivez les mises à jour de cette intégration.                                                                                                                           |
+| « … passages des lignes choisies inconnus »                                  | Juste après un changement de service, sur un arrêt filtré par ligne : les numéros reviennent dans l’heure.                                                                                                                 |
+| La scène « Passage imminent » ne part pas                                    | Le bus n’était pas suivi en direct (**~**) : prenez « Passage imminent (au choix) » et choisissez « Aussi les passages prévus, non suivis ». Ou la **Ligne** n’est pas écrite comme sur le tableau (`X IND`, pas `x ind`). |
 
 ## Vie privée, données et licences
 
@@ -200,6 +246,6 @@ service) : elle n’est alors jamais affichée `Normal`.
 - Hamilton Street Railway, HSR, B-Line et A-Line sont des noms de la Ville de
   Hamilton ; cette intégration est non officielle, ni affiliée ni approuvée
   par elle, et ne porte aucun de ses logos.
-- Directions et descriptions d’arrêts : [Transitous](https://transitous.org/sources/),
+- Horaires, directions et descriptions des arrêts : [Transitous](https://transitous.org/sources/),
   un service communautaire gratuit, à partir des données HSR.
 - Code de l’intégration : licence Apache 2.0.
