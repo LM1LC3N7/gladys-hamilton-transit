@@ -110,7 +110,7 @@ ratée : ses prévisions ne sont jamais affichées. De même pour un arrêt filt
 dont tous les bus nomment des lignes que l’intégration ne connaît pas encore (juste après
 un changement de service) : inconnu, pas « aucun passage ». Les flux HSR ont été coupés
 plusieurs mois en 2024 : si cela se reproduit, les appareils affichent 999 / `Inconnu`
-passé ces 5 premières minutes, pas des valeurs périmées.
+passé ces 3 premières minutes environ, pas des valeurs périmées.
 
 ## Surveiller d’autres arrêts (travail, école…)
 

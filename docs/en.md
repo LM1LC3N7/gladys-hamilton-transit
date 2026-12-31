@@ -102,8 +102,8 @@ The widgets and the scene actions say it too. A real-time feed that stops moving
 are never shown. The same for a stop with a route filter whose buses all name
 routes the integration does not know yet (right after a service change):
 unknown, not "no departure". The HSR feeds were down for several months in 2024:
-should that happen again, the devices show 999 / `Unknown` after those first 5
-minutes, not stale values.
+should that happen again, the devices show 999 / `Unknown` after those first 3
+minutes or so, not stale values.
 
 ## Watching other stops (work, school…)
 
