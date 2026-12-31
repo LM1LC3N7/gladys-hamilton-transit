@@ -194,6 +194,8 @@ Review r2 minors: bound the CSV header column count, refuse an archive without t
 
 Next patch: at the same trip, stop and stop_sequence, the update that carries a vehicle must win over its copy without one (src/api/board.js, see gladys-halifax-transit 9b13890 and portage-horaire.md 2 bis); accept the new 5-digit stop codes of the HSR as search aliases that return the existing key, in both cases (src/api/stops.js:79); mark the 18 stops closed since 2026-12-27
 
+Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message
+
 ## Outage after 3 minutes (2026-12-31)
 
 - A failure of about 5 minutes can last 7 for the integration: after an error of the server the
