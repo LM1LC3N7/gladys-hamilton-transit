@@ -60,10 +60,10 @@
     0.7 MB, 14,245 trips); past them the archive is refused, the shipped
     table stands in, an hour later again. The ZIP itself stays bounded at
     24 MB in memory (`readBody`).
-  - I3: a TripUpdates feed older than 10 minutes, or without a header
-    timestamp, fails the read (`DeadFeedError`, its own message): the
-    outage path after 3 reads or 5 minutes. A feed dated in the future is
-    not refused (the clock of the host may be behind).
+  - I3: a TripUpdates feed older than 10 minutes, or without a header timestamp,
+    fails the read (`DeadFeedError`, its own message): the outage path after 3
+    reads and 3 minutes. A feed dated in the future is not refused (the clock of
+    the host may be behind).
   - I4: the table a new version replaces stays as the previous one (in
     memory and /data), looked up after the table of the day; the same
     version served again keeps it. Risk accepted: a route_id or trip_id of
@@ -193,3 +193,9 @@
 Review r2 minors: bound the CSV header column count, refuse an archive without trip_id/route_id columns, test the 24 MB bound by failure not timeout, document the partial board of a filtered stop.
 
 Next patch: at the same trip, stop and stop_sequence, the update that carries a vehicle must win over its copy without one (src/api/board.js, see gladys-halifax-transit 9b13890 and portage-horaire.md 2 bis); accept the new 5-digit stop codes of the HSR as search aliases that return the existing key, in both cases (src/api/stops.js:79); mark the 18 stops closed since 2026-12-27
+
+## Outage after 3 minutes (2026-12-31)
+
+- A failure of about 5 minutes can last 7 for the integration: after an error of the server the
+  pauses of `src/api/http.js` are 1, 2, then 4 minutes. The thresholds crossed meanwhile are then
+  lost, as before.

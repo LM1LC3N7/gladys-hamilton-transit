@@ -10,6 +10,18 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- A short failure of the network no longer empties the devices, nor makes the scenes forget a bus
+  on its approach. The devices show 999 or "Unknown" after about 3 minutes, three failed reads in
+  a row at least; it was after three failed reads, two minutes when the refresh interval is 60
+  seconds. "Departure approaching" and "Departure approaching (choice)" forget the thresholds
+  crossed meanwhile only after 5 minutes without a good read.
+- "Line status changed" starts, once, for a line that went down or came back while the network was
+  not answering, or while its alerts were too old, at the first good read. Such an event was lost
+  after three failed reads, or as soon as the alerts were too old.
+- Values Gladys refuses (it is restarting) are no longer taken for a failure of the network.
+
 ## [0.1.3] - 2026-12-31
 
 ### Security

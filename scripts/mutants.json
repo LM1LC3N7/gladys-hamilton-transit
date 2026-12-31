@@ -2110,5 +2110,107 @@
     "file": "src/devices/readings.js",
     "from": "if (last && age >= 0 && age < maxAgeMs)",
     "to": "if (last && age < maxAgeMs)"
+  },
+  {
+    "name": "three failures are an outage at once",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "entry.failures >= OUTAGE_AFTER_FAILURES || lasted"
+  },
+  {
+    "name": "three minutes are an outage without three failures",
+    "file": "src/devices/outage.js",
+    "from": "entry.failures >= OUTAGE_AFTER_FAILURES && lasted",
+    "to": "lasted"
+  },
+  {
+    "name": "an outage after a minute",
+    "file": "src/devices/outage.js",
+    "from": "OUTAGE_AFTER_MS = 170_000",
+    "to": "OUTAGE_AFTER_MS = 60_000"
+  },
+  {
+    "name": "an outage is always long",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted >= LONG_FAILURE_MS",
+    "to": "long: entry.inOutage"
+  },
+  {
+    "name": "a long failure without an outage",
+    "file": "src/devices/outage.js",
+    "from": "long: entry.inOutage && lasted",
+    "to": "long: lasted"
+  },
+  {
+    "name": "an outage entered at each failure",
+    "file": "src/devices/outage.js",
+    "from": "!entry.inOutage && entry.failures",
+    "to": "entry.failures"
+  },
+  {
+    "name": "one stop down, all said down",
+    "file": "src/devices/outage.js",
+    "from": "const down = keys.filter((key) => failing.get(key)?.inOutage);",
+    "to": "const down = failing.size > 0 ? keys : [];"
+  },
+  {
+    "name": "the unknown states published once only",
+    "file": "src/devices/index.js",
+    "from": "  if (!inOutage) return;",
+    "to": "  if (!entered) return;"
+  },
+  {
+    "name": "an outage forgets the lines",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (long)"
+  },
+  {
+    "name": "a short outage forgets the approaches",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE)",
+    "to": "if (blueprint.type === STOP_TYPE)"
+  },
+  {
+    "name": "a long outage announces late",
+    "file": "src/devices/index.js",
+    "from": "if (long && blueprint.type === STOP_TYPE) forgetSceneReading(blueprint.key);",
+    "to": ""
+  },
+  {
+    "name": "Gladys refusing the states is an outage",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError) recordReadSuccess(blueprint.key);\n    else await",
+    "to": "await"
+  },
+  {
+    "name": "Gladys refusing the states keeps the outage of the network",
+    "file": "src/devices/index.js",
+    "from": "if (err instanceof PublishError) recordReadSuccess(blueprint.key);\n    else await",
+    "to": "if (!(err instanceof PublishError)) await"
+  },
+  {
+    "name": "a refusal of Gladys not told from a failed read",
+    "file": "src/devices/publish.js",
+    "from": "throw new PublishError(err);",
+    "to": "throw err;"
+  },
+  {
+    "name": "a stale alerts feed forgets the lines",
+    "file": "src/scenes/triggers.js",
+    "from": "blueprint.type === LINES_TYPE ? lastKnownLines(previous, reading) : reading",
+    "to": "reading"
+  },
+  {
+    "name": "a line unknown at first loses its line",
+    "file": "src/scenes/triggers.js",
+    "from": "(before.get(line.id) ?? line)",
+    "to": "before.get(line.id)"
+  },
+  {
+    "name": "the message of an earlier failure",
+    "file": "src/devices/outage.js",
+    "from": "  entry.userMessage = err?.userMessage;",
+    "to": "  entry.userMessage ??= err?.userMessage;"
   }
 ]

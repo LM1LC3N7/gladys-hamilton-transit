@@ -87,21 +87,23 @@ from the list, the card says it under the departures.
   answered is asked again after 5 minutes, then 10, 20 and 30.
 - **Express line status**: the HSR service alerts, read every 2 minutes.
 
-When an HSR server answers with an error, is overloaded (HTTP 429, 5xx) or
-does not answer, the integration leaves it alone for a minute, then 2, 4…
-up to 6 hours, or longer if the server asks for it (`Retry-After`, capped at
-6 hours). This pause survives a restart of the integration. One failed
-read changes nothing on the devices; after 3 failed reads in a row (or 5
-minutes), they show 999 and an empty route (stops), `Unknown` (express lines)
-and “No data right now” in the summary, and the status line of the
-integration says when the next try is, until the next good read. The
-widgets and the scene actions say it too. A real-time feed that stops moving
-(older than 10 minutes, or not dated) counts as a failed read: its
-predictions are never shown. The same for a stop with a route filter whose
-buses all name routes the integration does not know yet (right after a
-service change): unknown, not "no departure". The HSR feeds were down for
-several months in 2024: should that happen again, the devices show 999 /
-`Unknown` after those first 5 minutes, not stale values.
+When an HSR server answers with an error, is overloaded (HTTP 429, 5xx) or does
+not answer, the integration leaves it alone for a minute, then 2, 4… up to 6
+hours, or longer if the server asks for it (`Retry-After`, capped at 6 hours).
+This pause survives a restart of the integration. One failed read changes
+nothing on the devices; after about 3 minutes (3 failed reads in a row at
+least), they show 999 and an empty route (stops), `Unknown` (express lines) and
+“No data right now” in the summary, and the status line of the integration says
+when the next try is, until the next good read. A line that went down or came
+back meanwhile starts its scenes at that read. After more than 5 minutes,
+“Departure approaching” does not announce late the thresholds crossed meanwhile.
+The widgets and the scene actions say it too. A real-time feed that stops moving
+(older than 10 minutes, or not dated) counts as a failed read: its predictions
+are never shown. The same for a stop with a route filter whose buses all name
+routes the integration does not know yet (right after a service change):
+unknown, not "no departure". The HSR feeds were down for several months in 2024:
+should that happen again, the devices show 999 / `Unknown` after those first 5
+minutes, not stale values.
 
 ## Watching other stops (work, school…)
 

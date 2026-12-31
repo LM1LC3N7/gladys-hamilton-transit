@@ -95,22 +95,22 @@ manque quelque chose à la liste, la carte le dit sous les passages.
 - **État des lignes express** : les alertes de service HSR, lues toutes les
   2 minutes.
 
-Quand un serveur HSR répond par une erreur, est surchargé (HTTP 429, 5xx) ou
-ne répond pas, l’intégration le laisse tranquille une minute, puis 2, 4…
-jusqu’à 6 heures, ou plus si le serveur le demande (`Retry-After`, plafonné à
-6 heures). Cette pause survit à un redémarrage de l’intégration. Une lecture
-ratée ne change rien aux appareils ; après 3 lectures ratées d’affilée (ou
-5 minutes), ils affichent 999 et une ligne vide (arrêts), `Inconnu` (lignes
-express) et « Pas de données pour l’instant » dans le résumé, et la ligne
-d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à la
-prochaine bonne lecture. Les widgets et les actions de scène le disent aussi.
-Un flux temps réel qui ne bouge plus (plus de 10 minutes, ou non daté) compte
-comme une lecture ratée : ses prévisions ne sont jamais affichées. De même pour
-un arrêt filtré par ligne dont tous les bus nomment des lignes que
-l’intégration ne connaît pas encore (juste après un changement de service) :
-inconnu, pas « aucun passage ». Les flux HSR ont été coupés plusieurs mois en 2024 : si cela se reproduit, les
-appareils affichent 999 / `Inconnu` passé ces 5 premières minutes, pas des
-valeurs périmées.
+Quand un serveur HSR répond par une erreur, est surchargé (HTTP 429, 5xx) ou ne répond
+pas, l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à 6 heures, ou plus
+si le serveur le demande (`Retry-After`, plafonné à 6 heures). Cette pause survit à un
+redémarrage de l’intégration. Une lecture ratée ne change rien aux appareils ; après
+environ 3 minutes (3 lectures ratées de suite au moins), ils affichent 999 et une ligne
+vide (arrêts), `Inconnu` (lignes express) et « Pas de données pour l’instant » dans le
+résumé, et la ligne d’état de l’intégration dit quand aura lieu le prochain essai, jusqu’à
+la prochaine bonne lecture. Une ligne perturbée ou rétablie entre-temps lance ses scènes à
+cette lecture. Au-delà de 5 minutes, le déclencheur de passage n’annonce pas en retard les
+seuils franchis entre-temps. Les widgets et les actions de scène le disent aussi. Un flux
+temps réel qui ne bouge plus (plus de 10 minutes, ou non daté) compte comme une lecture
+ratée : ses prévisions ne sont jamais affichées. De même pour un arrêt filtré par ligne
+dont tous les bus nomment des lignes que l’intégration ne connaît pas encore (juste après
+un changement de service) : inconnu, pas « aucun passage ». Les flux HSR ont été coupés
+plusieurs mois en 2024 : si cela se reproduit, les appareils affichent 999 / `Inconnu`
+passé ces 5 premières minutes, pas des valeurs périmées.
 
 ## Surveiller d’autres arrêts (travail, école…)
 
